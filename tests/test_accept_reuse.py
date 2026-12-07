@@ -55,6 +55,14 @@ class Reuse(unittest.TestCase):
         self.assertEqual(self.p.run("accept", self.tid, "--dry", cwd=self.tc)[0], 1)
         self.assertEqual(self.count(), 2)
 
+    def test_check_without_cmd_fails_without_traceback(self):
+        self.p.ok("task", "set", self.tid, "--check", "nocmd", "", "exit=0", cwd=self.mc)
+        code, out, err = self.p.run("accept", self.tid, cwd=self.mc)
+        self.assertEqual(code, 1, out + err)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("FAIL nocmd", out)
+        self.assertIn("checked", self.p.ok("log", self.tid, cwd=self.mc))
+
     def test_outside_scope_warns_and_passes(self):
         (self.tc / "other.txt").write_text("x", encoding="utf-8")
         self.p.commit_all("extra", cwd=self.tc)

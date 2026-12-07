@@ -364,6 +364,7 @@ def cmd_accept(a):
             return r
         res = list(ex.map(one, enumerate(checks, 1)))
     keys = {c.get("name", f"check{i}"): check_key(c) for i, c in enumerate(checks, 1)}
+    reused_names = {c["name"] for c in reused}
     for c in reused:
         v = old[c["name"]]
         res.append((c["name"], True, f"{v.get('val')} · reused ({v.get('head')}, --fresh re-runs)", "", 0))
@@ -387,7 +388,7 @@ def cmd_accept(a):
     resf = logdir / "results.json"
     store = read_json(resf) or {}
     for name, ok, val, log, dur in res:
-        if not log:  # reused: its record, possibly from the task copy's store
+        if name in reused_names:  # reused: its record, possibly from the task copy's store
             store[name] = old[name]
             continue
         store[name] = {"ok": ok, "val": val, "t": now(), "head": head, "tree": tree, "key": keys.get(name), "dur": round(dur)}
@@ -407,7 +408,7 @@ def cmd_accept(a):
         need_rev = agents.needs_review(card.get("type")) and not a.here and not a.no_review
         kind = "accepted" if allok and full_set and not a.no_accept and not need_rev else "checked"
         add_event(home, a.id, kind, by_default(a), note=f"{n_ok}/{len(allnames)} {summ}", commits=a.commit,
-                  durs={name: round(dur) for name, ok, val, log, dur in res if log})
+                  durs={name: round(dur) for name, ok, val, log, dur in res if name not in reused_names})
         if allok and full_set and need_rev:
             print(f"{a.id}: PASS -> review: {agents.reviewer_name()} (job: {CLI} task brief {a.id} --review), verdict: {CLI} review {a.id}")
     sys.exit(0 if allok else 1)
