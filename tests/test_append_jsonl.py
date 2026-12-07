@@ -18,6 +18,15 @@ class AppendJsonl(unittest.TestCase):
             self.assertEqual(read_jsonl(p), [{"a": 1}, {"b": 2}])
 
 
+class Bytes(unittest.TestCase):
+    def test_bytes_identical_across_platforms(self):  # no \r\n translation (O_BINARY on Windows)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "events.jsonl"
+            append_jsonl(p, {"a": 1})
+            append_jsonl(p, {"b": 2})
+            self.assertEqual(p.read_bytes(), b'{"a": 1}\n{"b": 2}\n')
+
+
 class NoPosixCalls(unittest.TestCase):
     # Windows has neither os.pread nor fcntl: every journal write raised AttributeError/ImportError
     def test_append_without_pread(self):

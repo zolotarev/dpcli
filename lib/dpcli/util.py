@@ -86,7 +86,7 @@ def append_jsonl(p, obj):
     p = Path(p)
     p.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps(obj, ensure_ascii=False) + "\n"
-    fd = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o644)
+    fd = os.open(p, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644)  # binary: no \r\n, no Ctrl-Z EOF on Windows
     try:
         # a torn write (disk full) left no "\n": start a new line so only the torn record is lost
         end = os.lseek(fd, 0, os.SEEK_END)
@@ -111,7 +111,10 @@ def locked(p):
         key = hashlib.sha1(str(p.resolve()).encode()).hexdigest()[:16]
         with open(Path(tempfile.gettempdir()) / f"dpcli-{key}.lock", "a+b") as f:
             f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+            except OSError as e:
+                raise DpError(f"{p}: lock busy after 10 s ({e})\nhint: another dpcli holds it; retry")
             try:
                 yield
             finally:
