@@ -187,6 +187,23 @@ class Update(unittest.TestCase):
         self.p.ok("update", "--auto", env=self.env)
         self.assertEqual(self.head_version(), self.v0 + 1)
 
+    def test_task_copy_and_task_new_update_the_main_copy(self):
+        # executors are subagents (no SessionStart) working in task copies: the check must still reach the main copy
+        def hour_later():
+            for st in (self.p.tmp / "home" / ".cache" / "dpcli").glob("*/update.stamp"):
+                os.utime(st, (st.stat().st_mtime - 3601,) * 2)
+        self.p.ok("module", "new", "aa", "--code", "AA", env=self.env)  # its own check stamps the hour
+        mc = self.p.copies / "proj" / "aa"
+        hour_later()
+        self.release(self.v0 + 1)
+        self.p.ok("update", "--auto", cwd=mc, env=self.env)
+        self.assertEqual(self.head_version(), self.v0 + 1)
+        self.assertEqual(git("status", "--porcelain", "--", ".dpcli", cwd=self.p.root), "")
+        hour_later()
+        self.release(self.v0 + 2, "SECOND")
+        self.p.ok("task", "new", "aa", "--type", "dp-writer", "--title", "T", "--check", "c", "true", "exit=0", cwd=mc, env=self.env)
+        self.assertEqual(self.head_version(), self.v0 + 2)
+
     def test_own_pr_merged_marks_fixed_and_rework_reported(self):
         self.p.ok("module", "init", "web", "--code", "WB")
         self.p.ok("feedback", "new", "Slow accept", "--match", "accept", "--scope", "dpcli")
