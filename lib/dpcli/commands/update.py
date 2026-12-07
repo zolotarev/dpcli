@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from .. import VERSION, config, gitx, reexec
+from .. import VERSION, config, gitx
 from ..util import CLI, append_jsonl, lang_commit, now, read_json, short, write_json
 from .contribute import outbox
 from .feedback import ledger, ledger_path
@@ -34,9 +34,9 @@ def stamp_file():
 
 
 def dist_dir(root):
-    """The main copy's .dpcli: a task copy may run its own checkout of the same version."""
-    d = root / ".dpcli"
-    return d if (d / "dpcli").is_file() else reexec.DIST_DIR
+    """The main copy's .dpcli, never the running distribution: a task copy runs its own checkout, and a dpcli run
+    from elsewhere (the hub checkout itself) must not be switched to a release tag."""
+    return root / ".dpcli"
 
 
 def tag_num(t):
@@ -86,7 +86,7 @@ def auto():
 def update_dist(a):
     root = gitx.main_worktree() or gitx.toplevel()  # from a task copy too: it re-execs the main copy's dpcli
     dist = dist_dir(root)
-    if run("git", "rev-parse", "--show-toplevel", cwd=dist).stdout.strip() != str(dist):
+    if not dist.is_dir() or run("git", "rev-parse", "--show-toplevel", cwd=dist).stdout.strip() != str(dist):
         return ["update: .dpcli is not a git submodule — reinstall with install.sh"]
     if run("git", "status", "--porcelain", cwd=dist).stdout.strip():
         return ["update: skipped — uncommitted changes in .dpcli (commit them on improve/* or revert)"]
@@ -199,6 +199,8 @@ def check_prs():
 def drop_branches(fid):
     """The PR is merged: its local improve/<fid>-* branch is done (-D: a squash merge is not an ancestor)."""
     dist = dist_dir(gitx.main_worktree() or gitx.toplevel())
+    if not dist.is_dir():
+        return
     for b in run("git", "for-each-ref", "--format=%(refname:short)", f"refs/heads/improve/{fid}-*", cwd=dist).stdout.split():
         if b == run("git", "branch", "--show-current", cwd=dist).stdout.strip():
             if run("git", "status", "--porcelain", cwd=dist).stdout.strip():
