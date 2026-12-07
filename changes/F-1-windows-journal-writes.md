@@ -1,2 +1,0 @@
-- Windows (partial: journals and submodule detection only; `job`, `lock`, `search` still need fcntl/tmux): `append_jsonl` works without `os.pread` and writes binary, `locked()` uses `msvcrt.locking` on a temp-dir lock file.
-- Windows: `update` and `contribute` recognise the `.dpcli` submodule — its git top level is compared as a path, not a string (`C:/…` vs `C:\…`).
