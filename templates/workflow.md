@@ -1,6 +1,6 @@
 # Working with agents — {{project}}
 
-Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> -h`, `.dpcli/README.md`). Agents exchange IDs and commands, never retell the journal.
+Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> -h`, `.dpcli/README.md`). Exchange IDs and commands, never retell the journal.
 
 **Language.** Everything written for people — replies to the user, reports, journal entries, plans, docs — in {{language_text}}. Commit messages in {{language_commits}}.
 
@@ -31,7 +31,7 @@ Only these formats:
 | coordinator → main | `<m>: <n> accepted, <n> in progress; gate Q<n>`, `<m>: wave <n> done` (long context: main starts a fresh coordinator) or `<m> done` |
 | main → user | free form, from `{{cli}} status` / `{{cli}} digest` |
 
-- Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`). Missing information — ask in one line.
+- Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`). Missing info — ask in one line.
 
 ## Task card — boundaries
 The coordinator writes it so the executor has nothing to search for:
@@ -41,7 +41,7 @@ The coordinator writes it so the executor has nothing to search for:
 - interface contracts with versions (`--contract <name>@<version>`);
 - how to do it when not obvious — `task note` (files, functions, format, GPU/CPU lock, where data is).
 
-`task brief` refuses an incomplete card; `accept` fails on `dont_touch` and warns on files outside `scope`; a passing `accept --dry` on the same tree is reused (`--fresh` re-runs).
+`accept` fails on `dont_touch`, warns on files outside `scope`; a passing `accept --dry` on the same tree is reused (`--fresh` re-runs).
 
 ## Contracts
 `{{contracts_dir}}/<m>.md` — per interface: owner and consumers, the exact interface (signatures, fields, units, axes, types, behaviour on missing data, invariants), version.
@@ -72,28 +72,27 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 
 ## Journal
 - `{{plan_dir}}/<m>/` — cards, reports, `events.jsonl`, `decisions.jsonl`; append-only, only via commands. `deliver` folds it into `decisions.md` and `summary.md`. Full view for the coordinator — `{{cli}} render <m>`.
-- Task ID `<CODE>-<n>[letter]`; `task new <m>` without ID takes the next.
 - Executor: `{{cli}} task show <ID>` → work → `{{cli}} accept <ID> --dry` → `{{cli}} report <ID>` (per-task file; schema `report --template`; `uncertain` — doubts and what was checked; `dp_feedback`). `report` is the only write into the module copy.
 - Coordinator: `{{cli}} inbox <m>` at the start of every step; journal commit — `git add {{plan_dir}}/<m> && git commit -m "…" -- {{plan_dir}}/<m>`.
 
 ## Documentation
 - Entry — `{{docs_dir}}/INDEX.md`. Find — `{{cli}} docs find <words>`, `{{cli}} docs findings <words>`, module journals — `{{cli}} search <text>` (`--sem` — by meaning, if enabled).
-- Read by section, not whole (plans — `{{cli}} plan <m> <section>`, `--contracts <name>`): `{{cli}} docs section <path>` — table of contents, `{{cli}} docs section <path> <number|heading start>` — a section.
+- Read by section (plans — `{{cli}} plan <m> <section>`, `--contracts <name>`): `{{cli}} docs section <path>` — contents, `… <path> <number|heading start>` — a section.
 - Every md has frontmatter (`type`, `status`, `module`, `updated`, `summary`, `related`); new — `{{cli}} docs init`; `summary` — the conclusion/purpose in one line ≤ 140 chars (not TODO).
-- Document size ≤ `docs.max_kb`: larger — split into section files or move data out; before commit — `{{cli}} docs check`, registries — `{{cli}} docs index`.
+- Size ≤ `docs.max_kb`: larger — split or move data out; before commit — `{{cli}} docs check`, registries — `{{cli}} docs index`.
 - Finished work — one line in `registry/findings.md` (module section): the conclusion with numbers and a `path#section` link.
 
 ## Agent setup
 - dpcli agents — `.dpcli/agents/*.md` (Claude Code format + `dpcli_role: coordinator|executor|reviewer|status`, `dpcli_review: true|false`); `{{cli}} init` puts them into `.claude/agents/`.
 - Project changes live in the project layer `.dpcli-local/` (see its README), never in `.dpcli/` — the distribution is replaced on update: `agents/<name>.append.md` adds to a dpcli agent, `agents/<name>.md` is an own agent, `skills/<name>/`, `workflow.md` (project rules), `claude-md.md`. Then `{{cli}} init`.
-- Attach your own agent to a role — `roles` in `dpcli.yml` (`name: {role: executor, review: true}`) or `dpcli_role` in its frontmatter; then it is valid in `task new --type`.
+- Own agent's role — `roles` in `dpcli.yml` (`name: {role: executor, review: true}`) or `dpcli_role` in frontmatter; then valid in `task new --type`.
 
 ## Monitoring
 - The main session does not poll: it wakes on a coordinator message or the user's request — then `{{cli}} status --since <period>` (stalls — `dp-status`), daily — `{{cli}} digest --since today`. "⚠quiet" > 30–40 min — find out why, report.
-- Executor notices (`<ID> reported`) land in the main session: pass them to the running coordinator with `SendMessage`, do not start a new one.
+- Executor notices (`<ID> reported`) reaching the main session go to the running coordinator via `SendMessage`, not a new one.
 
 ## Sessions and context
-- One session — one phase or module. After a merge, module acceptance or a change of topic — `/clear` or a new session; state comes from the journal (`{{cli}} status`, `inbox`).
+- One session — one phase or module. After a merge, module acceptance or topic change — `/clear` or a new session; state is in the journal (`{{cli}} status`, `inbox`).
 - With a long context the main session does not touch code: executor or fresh session.
 
 ## Self-improvement
