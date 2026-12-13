@@ -234,7 +234,7 @@ class Init:
             self.warn.append(f"{MANIFEST}: not parsed, treating as empty")
             old = {}
         new = {}
-        foreign = self.foreign_groups(plan, old)
+        foreign = self.foreign = self.foreign_groups(plan, old)
         shown = set()
         for dest, data, src, src_rel in plan:
             p = self.root / dest
@@ -414,7 +414,7 @@ class Init:
         for w in self.warn:
             print(f"dpcli: warning: {w}", file=sys.stderr)
         if self.a.check:
-            bad = [r for r in self.rows if r[1] != "unchanged"]
+            bad = [r for r in self.rows if r[1] != "unchanged" and r[0] not in self.foreign]
             for path, st, note in bad:
                 print(f"{path}: {st}" + (f" — {note}" if note else ""))
             print(f"init --check: {'needs ' + self.cli + ' init' if bad else '.claude is up to date'}")
