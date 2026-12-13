@@ -1,0 +1,1 @@
+- `init --check` no longer counts files that belong to the project (which `init` never touches) as stale, so `update` stops repeating ".claude stays stale after init".

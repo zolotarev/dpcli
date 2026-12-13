@@ -36,6 +36,19 @@ class Init(unittest.TestCase):
         st = json.loads((r / ".claude" / "settings.json").read_text())
         self.assertIn("Bash(.dpcli/dpcli *)", st["permissions"]["allow"])
 
+    def test_check_ignores_project_files(self):
+        # a file init never touches cannot be made fresh by init: --check stayed red and `update` nagged forever
+        p = Project()
+        self.addCleanup(p.cleanup)
+        wf = p.root / ".claude" / "dpcli-workflow.md"
+        wf.parent.mkdir()
+        wf.write_text("ours\n")
+        p.ok("init")
+        self.assertIn("up to date", p.ok("init", "--check"))
+        self.assertEqual(wf.read_text(), "ours\n")
+        next((p.root / ".claude" / "agents").glob("*.md")).unlink()  # real staleness is still reported
+        self.assertEqual(p.run("init", "--check")[0], 1)
+
     def test_no_placeholders(self):
         r = self.p.root
         files = list((r / ".claude").rglob("*.md")) + [r / "CLAUDE.md"]
