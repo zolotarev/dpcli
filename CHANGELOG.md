@@ -1,5 +1,8 @@
 # Changelog
 
+## 72
+- `report --template <ID>` fills in the card's check names, and `uncertain` asks for deviations from the card too: a report written from the template was rejected for "missing check results", and deviations surfaced only in review.
+
 ## 71
 - `init --check` no longer counts files that belong to the project (which `init` never touches) as stale, so `update` stops repeating ".claude stays stale after init".
 
