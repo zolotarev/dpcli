@@ -39,7 +39,7 @@ def report_template():
         "questions": ["open question for the coordinator"],
         "images": [f"{config.get('artifacts_dir', 'build/artifacts')}/<task>/01_….png"],
         "how_to_check": f"command or {CLI} accept <ID>",
-        "uncertain": [{"where": "file:line", "why": "what you are unsure about", "checked": "what you already checked"}],
+        "uncertain": [{"where": "file:line", "why": "what you are unsure about, or how you deviated from the card", "checked": "what you already checked"}],
         "dp_feedback": "process friction: what dpcli lacked, which rule/card/permission got in the way, where extra rounds went (may be empty)",
         "extra": {"your_number": "free-form object for your own numbers/tables (may be omitted)"},
     }
@@ -95,10 +95,11 @@ def match_extra_key(k, keys):
 def cmd_report(a):
     if a.template:
         t = report_template()
-        if a.id:  # card report_extra keys become top-level fields
+        if a.id:  # the card's check names, its report_extra keys as top-level fields
             _, home = find_task(a.id)
             card = read_json(home / "tasks" / f"{a.id}.json") or {}
             t["id"] = a.id
+            t["checks"] = [{**t["checks"][0], "name": c["name"]} for c in card.get("accept") or []] or t["checks"]
             for k in card.get("report_extra") or []:
                 t[k] = "… (required card field)"
         print(json.dumps(t, ensure_ascii=False, indent=2))
