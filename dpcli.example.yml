@@ -120,6 +120,12 @@ jobs:
   # Slots in the cpu lock (default — half the logical cores; DPCLI_CPU_SLOTS overrides).
   # cpu_slots: 8
 
+# Soft limits per task: an unfinished task past one gets "⚠ over limit: <ID> …" in the progress line,
+# status and the status page; nothing is stopped. 0 — off. Minutes from the first event after created.
+limits:
+  task_minutes: 0
+  task_tokens: 0
+
 # Directory of dpcli lock cpu|gpu locks (default — <jobs.dir>/locks).
 # locks: "~/.cache/dpcli/{project}/locks"
 

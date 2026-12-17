@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .. import config, gitx
 from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, qtext, question_answers, state_label, task_cards, task_states, unmerged
-from .feedback import _m, module_tokens, usage
+from .feedback import _m, module_tokens, over_limit, safe_usage
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
 
 
@@ -27,9 +27,9 @@ def module_status(mod, home, a, lines, use):
     mwt, mlast = gitx.branch_info(meta["branch"], wt)
     evs = read_jsonl(home / "events.jsonl")
     last_ev = f" | event {age(evs[-1]['t'])} ago" if evs else ""
-    tok = module_tokens(mod, home, use)
+    use = use.get(mod, {})
+    tok, tasks = module_tokens(use), use.get("tasks", {})
     last_ev += f" | {tok}" if tok else ""
-    tasks = use.get(mod, {}).get("tasks", {})
     lines.append(f"{mod}: " + " ".join(f"{k} {v}" for k, v in sorted(cnt.items())) + last_ev +
                  (f" | {meta['branch']} {mlast}" if mlast else "") + (f" @ {rel(mwt)}" if mwt else ""))
     stale_min = a.stale
@@ -56,7 +56,7 @@ def module_status(mod, home, a, lines, use):
         rv = f" {s['rev']}" if s.get("rev") else ""
         rv += f" {_m(tasks[tid])} tokens" if tasks.get(tid) else ""
         lines.append(f"  {tid} {state_label(s)} {age(s['t'])} {card.get('type', '').removeprefix('dp-')}{rv}{extra}{old}{note}")
-    lines += remark_lines(home, st)
+    lines += [f"  {w}" for w in [over_limit(st, use)] if w] + remark_lines(home, st)
     for q in open_questions(home):
         lines.append(f"  ? {q['id']} awaits decision ({age(q['t'])}): {short(qtext(q), 200)}")
 
@@ -69,10 +69,7 @@ def cmd_status(a):
         return status_since(a)
     mods = all_modules()
     lines = []
-    try:
-        use = usage(mods)[0]
-    except (OSError, ValueError, DpError):
-        use = {}
+    use = safe_usage(mods)
     if a.module:
         if a.module not in mods:
             raise DpError(f"module {a.module} not found (have: {', '.join(mods) or 'none'})")

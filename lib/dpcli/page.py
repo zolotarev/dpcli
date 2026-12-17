@@ -7,7 +7,7 @@ import threading
 from html import escape
 
 from . import config, gitx, reexec
-from .commands.feedback import _m, stages, usage
+from .commands.feedback import _m, over_limit, stages, usage
 from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
 from .util import CLI, DpError, read_json, read_jsonl, short
 
@@ -57,8 +57,9 @@ def module_html(mod, home, use):
         rows += "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>\n"
     roles = " · ".join(f"{r} {_m(use[r][0])} ({use[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in use)
     info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else ""]
+    warn = over_limit(st, use)
     head = f"<b>{escape(mod)}</b> " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))
-    body = f'<p class="dim">{escape(" | ".join(x for x in info if x))}</p>' + (
+    body = (f'<p class="warn">{escape(warn)}</p>' if warn else "") + f'<p class="dim">{escape(" | ".join(x for x in info if x))}</p>' + (
         f"<table><tr><th>task<th>title<th>stage<th>last event<th>tokens</tr>\n{rows}</table>" if rows else "")
     if len(done) < len(st) or qs:
         return True, f"<section><h2>{head}</h2>{body}</section>\n"

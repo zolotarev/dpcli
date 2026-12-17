@@ -220,6 +220,8 @@ def task_states(home):
         s["last_t"] = ev.get("t")
         k = ev.get("ev")
         s["seen"].add(k)
+        if k != "created":
+            s.setdefault("t0", ev.get("t"))  # work began: limits.task_minutes counts from here
         if k in LIFECYCLE and not (k == "checked" and s["status"] in FINAL):
             s["status"] = k
             s["t"] = ev.get("t")
@@ -270,10 +272,11 @@ def progress(mod, home):
     new = sum(s["status"] == "created" for s in left.values())
     active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
     qs = ", ".join(q["id"] for q in open_questions(home))
-    from .commands.feedback import module_tokens
-    tok = module_tokens(mod, home)
+    from .commands.feedback import module_tokens, over_limit, safe_usage
+    use = safe_usage({mod: home}).get(mod, {})
+    tok, warn = module_tokens(use), over_limit(st, use)
     return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
-                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + ([tok] if tok else []))
+                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])
 
 
 def addenda(home, tid):
