@@ -50,6 +50,7 @@ class Handover(unittest.TestCase):
         self.log(140_000)
         self.assertEqual(len(self.merged()), 2)
         self.assertEqual(len(self.merged(DPCLI_CONTEXT_MAX="100000")), 3)
+        self.assertEqual(len(self.merged(DPCLI_CONTEXT_MAX="100k")), 2)  # not a number: the default, no traceback
         self.log(160_000)
         self.assertEqual(len(self.merged(CLAUDE_CODE_SESSION_ID="../*")), 2)
 

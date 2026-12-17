@@ -12,7 +12,8 @@ LIVE = 600  # s: a caller's log is written up to its current call; an older one 
 
 
 def limit(default):
-    return int(os.environ.get("DPCLI_CONTEXT_MAX") or default)
+    v = os.environ.get("DPCLI_CONTEXT_MAX") or ""
+    return int(v) if v.isdigit() else default  # "300k" must not break a merge that is already journaled
 
 
 def last_turn(path, subagent=False):
