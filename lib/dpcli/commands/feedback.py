@@ -230,11 +230,9 @@ def claude_logs(root):  # every non-alphanumeric character of the path becomes "
 
 def agent_usage(task_module, since="", read=None):
     """({module: {role: [context tokens, agents], "tasks": {ID: tokens}}}, (main sessions' tokens, sessions, largest
-    turn) | None) from Claude Code's logs of this project. An agent is dpcli's when its first message is a brief:
-    "<ID> <type>: …", "Review <ID>: …", "Module <m>: …"."""
-    import re
-    from pathlib import Path
-    from .. import gitx
+    turn) | None) from Claude Code's logs of this project. An agent is dpcli's when its first message is a brief
+    (context.BRIEF)."""
+    from .. import context, gitx
     read = read or _log_ctx
     root = gitx.main_worktree()
     base = claude_logs(root) if root else None
@@ -245,8 +243,7 @@ def agent_usage(task_module, since="", read=None):
     main = (sum(c for c, _ in main), len(main), max(p for _, p in main)) if main else None
     for f in sorted(base.glob("*/subagents/*.jsonl")) if have else []:
         first, ctx, _ = read(f, "")
-        # English protocol, and the Russian one of older journals ("Ревью <ID>", "Модуль <m>:")
-        m = re.match(r"\s*(?:(Review|Ревью) )?([A-Z]{2,4}-[A-Z]?\d+[a-z]?)\b|\s*(?:Module|Модуль) (\S+?):", first or "")
+        m = context.BRIEF.match(first or "")
         if not m:
             continue
         mod = m[3] or task_module.get(m[2])
@@ -265,15 +262,13 @@ def agent_usage(task_module, since="", read=None):
 def _log_ctx(f, since):
     """(first user message, context tokens of turns since `since`, largest one turn's context) of a Claude Code log."""
     import json
-    first, ctx, peak, last = None, 0, 0, None
+    from .. import context
+    ctx, peak, last = 0, 0, None
     for line in f.open(errors="replace"):
         try:
             r = json.loads(line)
         except ValueError:
             continue
-        if first is None and r.get("type") == "user":
-            c = (r.get("message") or {}).get("content")
-            first = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
         u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" else None
         if u:  # one answer is logged as several lines (a line per content block), each with the whole usage
             mid = r["message"].get("id")
@@ -281,9 +276,9 @@ def _log_ctx(f, since):
                 continue
             last = mid
         if u and str(r.get("timestamp", "")) >= since:
-            n = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+            n = context.tokens(u)
             ctx, peak = ctx + n, max(peak, n)
-    return first, ctx, peak
+    return context.first_message(f), ctx, peak
 
 
 def _m(n):

@@ -2,8 +2,9 @@
 import argparse
 import os
 
+from .. import context
 from ..journal import (EVENT_KINDS, ID_RE, add_event, all_modules, by_default, ensure_module, find_task, module_home,
-                       open_questions, progress, question_answers, resolve_target)
+                       open_questions, progress, question_answers, resolve_target, running)
 from ..util import CLI, DpError, age, append_jsonl, hm, locked, now, read_jsonl, short
 from .plan import DEFAULT_SECTION, plan_edit
 
@@ -13,7 +14,19 @@ def cmd_event(a):
     if task is None and a.kind != "note":
         raise DpError("for a module only note; for a task use ID")
     add_event(home, task, a.kind, by_default(a), note=a.note or "", commits=a.commit)
-    print(f"{task or mod}: {a.kind}" + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
+    print(f"{task or mod}: {a.kind}" + (handover(mod, home) if a.kind == "merged" else "") + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
+
+
+def handover(mod, home):
+    """After a merge, the point where nothing is lost: a coordinator with a long context is told to hand the module over.
+    Not the last line — that one goes to the main session."""
+    n, limit = context.coordinator(mod), context.limit(context.COORDINATOR_MAX)
+    if n <= limit:
+        return ""
+    left = ", ".join(running(home))
+    return (f"\nyour context is {n // 1000}k > {limit // 1000}k tokens, re-read on every turn — "
+            + (f"start no new tasks, finish {left}, then " if left else "") + f"hand over: {CLI} event {mod} note --note "
+            f"\"wave done; next: <IDs>\", journal commit, to main `{mod}: wave <n> done`")
 
 
 def cmd_decide(a):
