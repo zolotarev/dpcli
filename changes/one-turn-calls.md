@@ -1,0 +1,1 @@
+- General rules: independent tool calls go in one turn.
