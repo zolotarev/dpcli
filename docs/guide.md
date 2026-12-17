@@ -289,6 +289,8 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 .dpcli/dpcli event <ID|module> started|reported|accepted|merged|blocked|cancelled|note [--commit h] [--note "…"]
 .dpcli/dpcli decide <module> "decision" --by user|coordinator|main [--why "…"] [--task ID] [--plan [SECTION]]
 .dpcli/dpcli decide <module> "question" --ask             # gate: question to the user → Q1
+.dpcli/dpcli decide <module> "question" --ask --option A --option B   # with options: answer Q1 2
+.dpcli/dpcli decide <module> --ask --from q.json|-        # several: ["text", {"text": …, "options": […], "why": …, "task": …}]
 .dpcli/dpcli decide <module> "answer" --by user --answers Q1
 .dpcli/dpcli answer <Qn|module/Qn> "answer" [--module M]  # = decide --by user --answers Qn
 .dpcli/dpcli questions [--all] [--module M] [--full]     # open questions across all modules

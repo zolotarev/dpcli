@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, question_answers, state_label, task_cards, task_states, unmerged
+from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, qtext, question_answers, state_label, task_cards, task_states, unmerged
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
 
 
@@ -53,7 +53,7 @@ def module_status(mod, home, a, lines):
         lines.append(f"  {tid} {state_label(s)} {age(s['t'])} {card.get('type', '').removeprefix('dp-')}{rv}{extra}{old}{note}")
     lines += remark_lines(home, st)
     for q in open_questions(home):
-        lines.append(f"  ? {q['id']} awaits decision ({age(q['t'])}): {short(q['text'], 90)}")
+        lines.append(f"  ? {q['id']} awaits decision ({age(q['t'])}): {short(qtext(q), 200)}")
 
 
 def cmd_status(a):

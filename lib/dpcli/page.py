@@ -8,7 +8,7 @@ from html import escape
 
 from . import config, gitx, reexec
 from .commands.feedback import _log_ctx, _m, agent_usage, stages
-from .journal import LIFECYCLE, open_questions, state_label, task_cards, task_states
+from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
 from .util import CLI, DpError, read_json, read_jsonl, short, write_json
 
 STALE_MIN = 40
@@ -93,7 +93,7 @@ def module_html(mod, home, use):
 def render(mods):
     use, main = usage(mods)
     parts = [module_html(m, h, use.get(m, {})) for m, h in mods.items()]
-    qs = "".join(f"<li><b>{escape(m)}/{escape(q['id'])}</b> {escape(q['text'])} <span class=dim>{ago(q['t'])}</span></li>\n"
+    qs = "".join(f"<li><b>{escape(m)}/{escape(q['id'])}</b> {escape(qtext(q))} <span class=dim>{ago(q['t'])}</span></li>\n"
                  for m, h in mods.items() for q in open_questions(h))
     name = escape(config.project())
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{name} · dpcli</title>\n<style>{CSS}</style>\n'
