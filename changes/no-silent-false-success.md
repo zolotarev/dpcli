@@ -1,3 +1,0 @@
-- deliver: refuses (also `--dry`; `--force` overrides) while an accepted task's branch has commits missing from the module branch — it used to succeed without that work; `status` keeps such a task listed with the merge command. A squash is vouched for by the `merged` event.
-- merge: warns when the task was never accepted, or has commits after its review (without one — after the last `accept` with all checks passed, which now stores `head` in its event).
-- accept: `WARN changed-tests` names existing tests the task modified, deleted or renamed (a gutted test passed silently), and a skipped scope check is recorded in the event as `scope=SKIP`.
