@@ -1,4 +1,0 @@
-- `accept` runs the quickest checks first (by the last run) and stops at the first FAIL; checks that did not run are listed as `NOT RUN` and never count as passed. `--all` (implied by `--baseline`) runs every check. Checks of a card must not depend on each other's order.
-- `accept --only` with any wrong name is refused with the card's check names; a wrong name next to a right one was ignored silently.
-- `accept`: a PASS on uncommitted work is no longer reused for the same commit without that work.
-- Checks run without pagers and progress bars (`PAGER=cat`, `PIP_PROGRESS_BAR=off`, …); `checks.env` overrides.
