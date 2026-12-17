@@ -1,1 +1,0 @@
-- `accept`: `WARN changed-tests` only for existing tests where the task removed or rewrote lines (deleted, renamed); a test that only grew no longer calls a reviewer.
