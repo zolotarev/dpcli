@@ -1,5 +1,9 @@
 # Changelog
 
+## 84
+- `accept --baseline`: runs the failed checks on the code before the task too and says which failures are new and which the base already has (error lines are compared; the verdict stays).
+- `task new|set --proves NAME`: `accept` also runs that check with the task's tests on the old code; `WARN proves` when it passes there, so the tests prove nothing.
+
 ## 83
 - `accept`: FAIL when a function the task added or made more complex is over `checks.complexity` (cognitive complexity, default 25, 0 — off; JS/TS, Python, Go, Rust, Java; needs ast-grep, otherwise SKIP). Old complex code does not block; a comment `complexity: <why>` above the function makes it a WARN.
 

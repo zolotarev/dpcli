@@ -1,2 +1,0 @@
-- `accept --baseline`: runs the failed checks on the code before the task too and says which failures are new and which the base already has (error lines are compared; the verdict stays).
-- `task new|set --proves NAME`: `accept` also runs that check with the task's tests on the old code; `WARN proves` when it passes there, so the tests prove nothing.
