@@ -54,6 +54,9 @@ class FailReason(unittest.TestCase):
         self.assertIn("    line40\n", out)
         self.assertNotIn("line25", out)
 
+    def test_command_with_a_blank_line_is_not_output(self):
+        self.assertNotIn("\n    exit 3", self.accept("echo one; echo two\n\nexit 3"))
+
     def test_only_for_fail(self):
         self.assertNotIn("line1", self.accept("echo line1; echo line2"))
 

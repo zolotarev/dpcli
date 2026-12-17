@@ -1,0 +1,1 @@
+- `accept`: FAIL when a function the task added or made more complex is over `checks.complexity` (cognitive complexity, default 25, 0 — off; JS/TS, Python, Go, Rust, Java; needs ast-grep, otherwise SKIP). Old complex code does not block; a comment `complexity: <why>` above the function makes it a WARN.

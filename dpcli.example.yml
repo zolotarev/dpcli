@@ -74,6 +74,9 @@ checks:
   log_dir: build/dpcli
   # accept goes to the background when its checks took longer than this last time, s (0 — never).
   bg_after: 100
+  # Cognitive complexity limit (close to Sonar's) for functions a task adds or makes more complex: over it accept is FAIL.
+  # Needs ast-grep; without it — SKIP. 0 — off.
+  complexity: 25
 
 # Where agents put screenshots and images (a hint in the report template); one subfolder per task.
 artifacts_dir: build/artifacts

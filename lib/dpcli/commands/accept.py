@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .. import agents, config, copies, gitx, reexec
+from .. import agents, complexity, config, copies, gitx, reexec
 from ..journal import add_event, by_default, expect_arg, find_task, progress
 from ..util import CLI, TIMED_OUT, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
 from .jobs import job_start, qualify, tmux_args, tmux_opts
@@ -249,21 +249,17 @@ def changed_files(cwd, base):
     return sorted(f for f in files if f)
 
 
-def scope_check(card, cwd, mod):
-    """(True | "warn" = files outside scope | False = dont_touch | None = skipped, value)."""
-    scope = [p for x in card.get("scope") or [] for p in _pat(x)]
-    if not any(scope):
-        return None, "skipped: empty scope"
+def task_files(card, cwd, mod):
+    """(the task's changed files without the journal, logs, generated and ignored ones, the revision they are compared
+    with); None — cwd is not on the task's branch."""
     br, base = card.get("branch"), card.get("base") or config.module_branch(mod)
     cur = gitx.git("branch", "--show-current", cwd=cwd)
     no_copy = not (card.get("copy") and Path(card["copy"]).expanduser().is_dir())
     if br and cur != br and not no_copy:
-        return None, f"skipped: {rel(cwd)} is not on task branch {br}"
-    try:  # a --no-copy card's work is the uncommitted changes of the copy it runs in
-        files = sorted({f for _xy, f in gitx.status_entries(cwd, "--untracked-files=all")}) if br and cur != br \
-            else changed_files(cwd, base)
-    except DpError as e:
-        return False, str(e)
+        return None
+    # a --no-copy card's work is the uncommitted changes of the copy it runs in
+    loose = br and cur != br
+    files = sorted({f for _xy, f in gitx.status_entries(cwd, "--untracked-files=all")}) if loose else changed_files(cwd, base)
     skip = [f"{config.plan_dir()}/{mod}/", str(config.get("checks.log_dir") or "build/dpcli")]
     skip += [str(d) for d in config.get("gc.ignore_dirs") or []]
     hp = copies.hooks_dir(cwd)
@@ -274,6 +270,22 @@ def scope_check(card, cwd, mod):
             if e.startswith("160000")} if files else set()
     files = [f for f in files if f not in subs and not path_in(f, skip) and not any(fnmatch.fnmatch(f.rsplit("/", 1)[-1], g) for g in globs)
              and not any(f"/{d}/" in f"/{f}" for d in config.get("gc.ignore_dirs") or [])]
+    return files, "HEAD" if loose else gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD"
+
+
+def scope_check(card, cwd, mod):
+    """(True | "warn" = files outside scope | False = dont_touch | None = skipped, value)."""
+    scope = [p for x in card.get("scope") or [] for p in _pat(x)]
+    if not any(scope):
+        return None, "skipped: empty scope"
+    base = card.get("base") or config.module_branch(mod)
+    try:
+        work = task_files(card, cwd, mod)
+    except DpError as e:
+        return False, str(e)
+    if work is None:
+        return None, f"skipped: {rel(cwd)} is not on task branch {card.get('branch')}"
+    files = work[0]
     dont = [p for x in card.get("dont_touch") or [] for p in _pat(x)]
     out = [f for f in files if not path_in(f, scope)]
     bad = [f for f in files if path_in(f, dont)]
@@ -286,6 +298,34 @@ def scope_check(card, cwd, mod):
         return False, f"in dont_touch: {lst(bad)}" + (f"; outside scope: {lst(out)}" if out else "") + note
     # a warning, not FAIL: a needed file the card forgot cost a rework round; dont_touch guards what must not move
     return "warn", f"outside scope: {lst(out)}{note}"
+
+
+def complexity_check(card, cwd, mod):
+    """complexity.check of the task's files; None — nothing to check (no code, turned off, not the task's branch)."""
+    limit = config.get("checks.complexity")
+    if not str(limit).isdigit():
+        raise DpError(f"checks.complexity «{limit}»: a number expected (0 — off)")
+    try:
+        work = task_files(card, cwd, mod) if int(limit) else None
+    except DpError:  # reported by the scope check
+        return None
+    if not work:
+        return None
+    files, rev = work
+
+    def new(f):
+        p = Path(cwd) / f
+        return p.read_bytes() if p.is_file() and not p.is_symlink() else None
+
+    def old(f):
+        r = subprocess.run(["git", "show", f"{rev}:{f}"], cwd=cwd, capture_output=True)
+        return None if r.returncode else r.stdout
+    touched = gitx.git("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", "-z", rev, cwd=cwd).split("\0")
+    return complexity.check([f for f in files if (Path(cwd) / f).is_file()], new, old, touched, int(limit))
+
+
+def row(ok):
+    return "SKIP" if ok is None else "WARN" if ok == "warn" else "PASS" if ok else "FAIL"
 
 
 TEST_PATH = re.compile(r"(^|[/._-])(tests?|specs?|conftest)([/._-]|$)|[a-z0-9](Tests?|Spec)\.\w+$")
@@ -414,22 +454,26 @@ def cmd_accept(a):
         keys[c["name"]] = v["key"]
     sc_ok, sc_val = scope_check(card, cwd, mod)
     tests = changed_tests(card, cwd, mod)
-    w = max(len(r[0]) for r in res + [("changed-tests" if tests else "scope",)])
+    cx = complexity_check(card, cwd, mod)
+    w = max(len(r[0]) for r in res + [("changed-tests" if tests else "complexity" if cx else "scope",)])
     for name, ok, val, log, dur in res:
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))
         if not ok and log:
             print(fail_tail(log), end="")
-    print(f"{'SKIP' if sc_ok is None else 'WARN' if sc_ok == 'warn' else 'PASS' if sc_ok else 'FAIL'} {'scope':<{w}} {sc_val}")
+    print(f"{row(sc_ok)} {'scope':<{w}} {sc_val}")
+    if cx:
+        print(f"{row(cx[0])} {'complexity':<{w}} {cx[1]}")
     if tests:
         tests = ", ".join(tests[:10]) + (f" … (+{len(tests) - 10})" if len(tests) > 10 else "")
         print(f"WARN {'changed-tests':<{w}} {tests}")
     npass = sum(r[1] for r in res)
-    allok = npass == len(res) and sc_ok is not False
+    failed = [n for n, ok in (("scope", sc_ok), ("complexity", cx and cx[0])) if ok is False]
+    allok = npass == len(res) and not failed
     stash = gitx.git("stash", "list", cwd=cwd).splitlines()
     if stash:  # refs/stash is shared by all worktrees: a pop in one copy takes another task's changes
         print(f"warning: git stash has {len(stash)} entr{'y' if len(stash) == 1 else 'ies'} shared by all copies — "
               f"commit instead of stashing; check `git stash list` before any pop", file=sys.stderr)
-    print(f"{a.id}: {npass}/{len(res)}{'' if sc_ok is not False else ' + FAIL scope'} in {rel(cwd)}"
+    print(f"{a.id}: {npass}/{len(res)}{''.join(f' + FAIL {n}' for n in failed)} in {rel(cwd)}"
           + ("" if allok else "; logs " + rel(logdir)))
     # summary over all card checks: latest result of each (for the copy's current HEAD)
     head = gitx.gitr("rev-parse", "--short", "HEAD", cwd=cwd).stdout.strip()
@@ -452,7 +496,9 @@ def cmd_accept(a):
     if not a.dry:
         summ = "; ".join(f"{n}={'ok' if cur[n]['ok'] else 'FAIL'}:{short(cur[n]['val'], 30)}" for n in cur)
         if sc_ok is not True:
-            summ += f"; scope={'SKIP' if sc_ok is None else 'WARN' if sc_ok else 'FAIL'}:{short(sc_val.removeprefix('skipped: '), 60)}"
+            summ += f"; scope={row(sc_ok)}:{short(sc_val.removeprefix('skipped: '), 60)}"
+        if cx and cx[0] is not True:
+            summ += f"; complexity={row(cx[0])}:{short(cx[1].removeprefix('skipped: '), 60)}"
         if tests:
             summ += f"; changed-tests=WARN:{short(tests, 60)}"
         full_set = n_ok == len(allnames)

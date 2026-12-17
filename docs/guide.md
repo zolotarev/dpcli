@@ -308,6 +308,8 @@ The `scope` row in the table is a deterministic boundary check: files changed in
 
 `WARN changed-tests` lists test files (`test`/`spec` as a word in the path) that existed on the base and in which the task removed or rewrote lines (deleted and renamed files too): a check may pass because of it. Tests that only grew are not listed. Accept still passes; the files go into the event note.
 
+The `complexity` row: cognitive complexity (close to Sonar's: branches, loops, `catch`, ternaries, runs of `&&`/`||`, more when nested) of the functions the task added or made more complex, in JavaScript, TypeScript, Python, Go, Rust and Java. Over `checks.complexity` (default 25; 0 — off) is FAIL; old complex code that did not get worse, moved or not, passes. A comment `complexity: <why>` right above the function turns FAIL into `WARN`, with the reason in the output and the event note. Nested functions are scored separately. Parsed by `ast-grep` (`install.sh --tools`); without it — `SKIP`. Files marked `@generated` or `do not edit` in the first 500 bytes are ignored.
+
 Report (`report --template`): `status` (done|partial|blocked|failed), `summary`, `commits[]`, `checks[{name, value, pass}]`, `not_done[]`, `questions[]`, `images[]`, `how_to_check`, `uncertain`, `dp_feedback`, plus the card's `report_extra` keys. An invalid report is not saved; the error says what is wrong.
 
 Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (≤ 7) `{file, line, severity: blocker|major|minor, what, fix}`, `rerun[{name, value, pass}]`. A blocker with accept is an error.
