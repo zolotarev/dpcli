@@ -233,6 +233,14 @@ def task_states(home):
     return st
 
 
+def unmerged(card, s, target):
+    """Commits of an accepted task missing from target; a `merged` event vouches for a squash or a cherry-pick."""
+    br = (card or {}).get("branch")
+    if not br or s.get("status") != "accepted" or "merged" in s.get("seen", ()):
+        return 0
+    return int(gitx.git("rev-list", "--count", "--no-merges", f"refs/heads/{br}", "--not", target) or 0)
+
+
 def state_label(s):
     return "accepted+merged" if {"accepted", "merged"} <= s.get("seen", set()) else s["status"]
 

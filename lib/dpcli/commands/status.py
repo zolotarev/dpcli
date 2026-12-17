@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import FINAL, all_modules, module_meta, open_questions, question_answers, state_label, task_cards, task_states
+from ..journal import FINAL, all_modules, module_meta, open_questions, question_answers, state_label, task_cards, task_states, unmerged
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
 
 
@@ -26,9 +26,10 @@ def module_status(mod, home, a, lines):
     stale_min = a.stale
     main = config.main_branch()
     for tid, s in st.items():
-        if s["status"] in FINAL and not a.full:
-            continue
         card = cards.get(tid) or {}
+        left = unmerged(card, s, meta["branch"])
+        if s["status"] in FINAL and not a.full and not left:
+            continue
         br = card.get("branch", "")
         bwt, blast = gitx.branch_info(br, wt) if br else ("", "")
         old = ""
@@ -42,6 +43,7 @@ def module_status(mod, home, a, lines):
                 old = f" ⚠quiet {age(last.isoformat())}"
         extra = f" {br} {blast}" if blast else ""
         note = f" — {short(s['note'], 60)}" if s["note"] and s["status"] in ("blocked", "checked") else ""
+        note += f" — {left} commit(s) not merged: {CLI} merge {card['branch']}" if left else ""
         rv = f" {s['rev']}" if s.get("rev") else ""
         lines.append(f"  {tid} {state_label(s)} {age(s['t'])} {card.get('type', '').removeprefix('dp-')}{rv}{extra}{old}{note}")
     for q in open_questions(home):
