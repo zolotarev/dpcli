@@ -132,7 +132,7 @@ It also checks the PRs and issues this project sent with `contribute`: merged �
 
 ## Long checks
 
-`accept` remembers how long each check took (`<log_dir>/<ID>/results.json`). When the same checks took longer than `checks.bg_after` seconds last time (default 100; 0 — never), `accept` runs itself as a background job and prints the wait command (`job wait dp-accept-<ID> <timeout>`); `--fg` stays in the foreground. On FAIL `accept --dry` prints why: the first error lines (numbered as in the log) and the last 10 lines of the output, for up to two checks. Processes a check leaves in the background are killed when it ends (2 s to finish their output). A check's own timeout: `task new|set … --check-timeout NAME SEC` (default 900). `lock cpu|gpu` runs the command in the foreground with its output (`--tmux` for a window). Job names are per copy (`<copy>~<name>`), so two copies starting `acc` do not collide; `job wait <name>` from the same copy finds its job.
+`accept` remembers how long each check took (`<log_dir>/<ID>/results.json`). When the same checks took longer than `checks.bg_after` seconds last time (default 100; 0 — never), `accept` runs itself as a background job and prints the wait command (`job wait dp-accept-<ID> <timeout>`); `--fg` stays in the foreground. Processes a check leaves in the background are killed when it ends (2 s to finish their output). A check's own timeout: `task new|set … --check-timeout NAME SEC` (default 900). `lock cpu|gpu` runs the command in the foreground with its output (`--tmux` for a window). Job names are per copy (`<copy>~<name>`), so two copies starting `acc` do not collide; `job wait <name>` from the same copy finds its job.
 
 ## Config
 
@@ -302,7 +302,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 .dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review --template
 ```
 
-`accept` prints a `PASS/FAIL name value` table, with the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
+`accept` prints a `PASS/FAIL name value` table, with the first error lines (numbered as in the log), the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
 
 The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP` (also written into the event note). The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
 
@@ -356,7 +356,7 @@ Registries: `docs.registries` (default `[research, contracts]`; `decisions` only
 ### Long runs and locks
 
 ```
-.dpcli/dpcli job start <name> <timeout_s> <command…>     # in the background; rc is always written, 124 — timeout
+.dpcli/dpcli job start <name> <timeout_s> <command…>     # in the background; one quoted argument is a shell line; rc is always written, 124 — timeout
 .dpcli/dpcli job wait <name> <timeout_s>                  # waits, prints the code and log tail
 .dpcli/dpcli job status [name] [--all]  |  job stop <name>  |  job attach <name>
 .dpcli/dpcli job --lock cpu|gpu start <name> <timeout_s> <command…>

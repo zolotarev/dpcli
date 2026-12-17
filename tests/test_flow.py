@@ -255,6 +255,13 @@ class Jobs(unittest.TestCase):
         self.assertIn("hello", out)
         self.assertIn("j1", self.p.ok("job", "status"))
 
+    def test_job_whole_command_in_quotes(self):
+        self.p.ok("job", "start", "jq", "20", "echo one && echo two")  # was: code 127, no such program
+        self.assertIn("one\ntwo", self.p.ok("job", "wait", "jq", "20"))
+        self.assertIn("a b", self.p.ok("lock", "cpu", "x", "--", "echo a  b"))
+        self.p.ok("job", "start", "jw", "20", "echo", "x && false")  # separate words stay words
+        self.assertIn("x && false", self.p.ok("job", "wait", "jw", "20"))
+
     def test_job_fail_code(self):
         self.p.ok("job", "start", "j2", "20", "bash", "-c", "echo boom; exit 3")
         code, out, _ = self.p.run("job", "wait", "j2", "20")

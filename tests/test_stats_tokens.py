@@ -2,9 +2,11 @@
 is a dpcli brief, so the task ID is there)."""
 import json
 import re
+import subprocess
+import sys
 import unittest
 
-from helpers import Project
+from helpers import REPO, Project
 
 
 def turn(ctx, out):
@@ -40,6 +42,42 @@ class StatsTokens(unittest.TestCase):
         self.assertIn("reviewers 0.05M (1)", out)
         self.assertIn("coordinators 25M (2)", out)  # 0.4M + 25M, printed without scientific notation
         self.assertIn("per task median 0.33M", out)  # WB-1: executor 0.3M + review 0.05M; WB-2: 0.3M
+
+
+class RepeatedLines(unittest.TestCase):
+    """Claude Code logs one answer as several lines (a line per content block), each with the same id and usage."""
+    def setUp(self):
+        self.p = Project()
+        self.addCleanup(self.p.cleanup)
+        self.logs = self.p.tmp / "home" / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.p.root))
+        self.logs.mkdir(parents=True)
+
+    def write(self, *rows):
+        (self.logs / "s1.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+    def answer(self, mid, read, new):
+        return {"type": "assistant", "timestamp": "2026-01-02T00:00:00Z", "message": {"id": mid, "model": "m", "usage": {
+            "input_tokens": 0, "cache_read_input_tokens": read, "cache_creation_input_tokens": new, "output_tokens": 100_000}}}
+
+    def cost(self):
+        r = subprocess.run([sys.executable, str(REPO / "skills/dp-retro/cost.py"), "--dir", str(self.p.root)],
+                           env=self.p.env(), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return next(x for x in r.stdout.splitlines() if x.startswith("main m")).split()[2:]
+
+    def test_an_answer_counts_once(self):
+        self.write(*[self.answer("a", 0, 1_000_000)] * 3, *[self.answer("b", 1_000_000, 1_000_000)] * 2)
+        self.assertEqual(self.cost(), ["2", "1500k", "3.0", "0.0", "0.2", "100%"])
+        self.assertIn("main sessions (all modules): 3M in 1", self.p.ok("stats", "--tokens"))
+
+    def test_rebilled_context(self):
+        self.write(self.answer("a", 0, 1_000_000), self.answer("b", 200_000, 900_000))
+        self.assertEqual(self.cost()[3], "0.8")
+
+    def test_compaction_is_not_rebilled(self):
+        self.write(self.answer("a", 0, 1_000_000), {"type": "system", "subtype": "compact_boundary"},
+                   self.answer("b", 200_000, 900_000))
+        self.assertEqual(self.cost()[3], "0.0")
 
 
 class LogDir(unittest.TestCase):

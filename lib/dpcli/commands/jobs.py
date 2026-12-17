@@ -35,14 +35,14 @@ def qualify(name):
     return f"{tag}~{name}"
 
 
-def shell_line(cmd):
-    """A whole command line passed as one quoted argument ("a; b") runs through bash; as a program name it exits 127."""
-    return ["bash", "-c", cmd[0]] if len(cmd) == 1 and re.search(r"\s", cmd[0]) and not shutil.which(cmd[0]) else cmd
-
-
 def job_files(name):
     d = job_dir()
     return d / f"{name}.pid", d / f"{name}.log", d / f"{name}.rc"
+
+
+def shell_line(cmd):
+    """A whole command given as one quoted argument ("make a && make b") is a shell line, not a program name."""
+    return ["bash", "-c", cmd[0]] if len(cmd) == 1 and re.search(r"\s", cmd[0]) and not shutil.which(cmd[0]) else cmd
 
 
 def job_start(name, limit, cmd, tm=None):

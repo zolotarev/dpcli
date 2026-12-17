@@ -1,3 +1,3 @@
-- `accept --dry`: on FAIL prints the first error lines and the end of the check's output; stdout and stderr are kept in the order written — the reason shown used to be the last stderr line, e.g. an unrelated pip warning. A timeout names its limit.
+- `accept`: stdout and stderr of a check are kept in the order written — the reason of a FAIL used to be the last stderr line, e.g. an unrelated pip warning; the first error lines are printed above the last 15; a timeout names its limit.
 - `accept`: a background process left by a check no longer hangs it until the timeout (a false FAIL); it is killed when the check ends (2 s to finish its output).
-- `job start` and `lock` run a command line passed as one quoted argument through bash (it exited 127); `lock` says whom it waits for; `job wait` shows 40 last lines of a failed job.
+- `lock` says whom it waits for; `job wait` shows 40 last lines of a failed job.

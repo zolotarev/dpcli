@@ -165,14 +165,17 @@ def run_check(c, cwd, logdir, idx, tid):
 ERR_LINE = re.compile(r"(?<!\b0 )(?:error|fail|exception|traceback)", re.I)
 
 
-def excerpt(log):
-    """Why a check failed, from its log: the first 3 error lines (numbered) and the last 10 lines. The first error is
-    often near the start, the summary at the end."""
+def fail_tail(log, n=15):
+    """Why a check failed: the last lines of its output, indented, and the first 3 error lines above them with their
+    numbers in the log (the first error is often near the start)."""
     lines = [x.rstrip("\r").rsplit("\r", 1)[-1].rstrip() for x in Path(log).read_text(errors="replace").split("\n")]
     start = next((i for i, x in enumerate(lines) if x.startswith("[exit ")), 0) + 1  # after the header
     body = [(i, x) for i, x in enumerate(lines[start:], start + 1) if x.strip()]
-    first = [f"  {i}: {short(x, 200)}" for i, x in body[:-10] if ERR_LINE.search(x)][:3]
-    return first + [f"  {short(x, 200)}" for _, x in body[-10:]]
+    if len(body) < 2:  # a single line is already in the result
+        return ""
+    head = [f"{i}: {x}" for i, x in body[:-n] if ERR_LINE.search(x)][:3]
+    head += [f"… last {n} of {len(body)} lines"] if len(body) > n else []
+    return "".join(f"    {short(x, 200)}\n" for x in head + [x for _, x in body[-n:]])
 
 
 _NOTE = re.compile(r"\s+(?:—|–|-|\(|:)(?:\s|$)")
@@ -411,14 +414,11 @@ def cmd_accept(a):
         keys[c["name"]] = v["key"]
     sc_ok, sc_val = scope_check(card, cwd, mod)
     tests = changed_tests(card, cwd, mod)
-    failed = [r for r in res if not r[1] and r[3]] if a.dry else []  # the executor's run; the coordinator reads the table only
-    for name, _, _, log, _ in failed[:2]:
-        print(f"--- {name}: {rel(log)}", *excerpt(log), sep="\n")
-    if len(failed) > 2:
-        print(f"--- {len(failed) - 2} more failed, see their logs")
     w = max(len(r[0]) for r in res + [("changed-tests" if tests else "scope",)])
     for name, ok, val, log, dur in res:
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))
+        if not ok and log:
+            print(fail_tail(log), end="")
     print(f"{'SKIP' if sc_ok is None else 'WARN' if sc_ok == 'warn' else 'PASS' if sc_ok else 'FAIL'} {'scope':<{w}} {sc_val}")
     if tests:
         tests = ", ".join(tests[:10]) + (f" … (+{len(tests) - 10})" if len(tests) > 10 else "")

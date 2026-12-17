@@ -1,5 +1,5 @@
 """Frictions: accept named an unrelated stderr line as the failure; a leftover background process hung the check;
-job start "a; b" exited 127; waiting for a lock looked like a hung test."""
+waiting for a lock looked like a hung test."""
 import os
 import subprocess
 import sys
@@ -34,14 +34,13 @@ class FailureOutput(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("exit 1 · 1 failed, 3 passed", out)
         self.assertIn("FAILED test_x - 1 == 2", out)
-        self.assertNotIn("FAILED test_x", self.p.run("accept", "AA-1", "--fg")[1])  # the coordinator: the table only
 
     def test_first_error_and_tail_of_a_long_output(self):
         _, out = self.accept("echo start; echo 'error: no foo.h'; seq 1 500; printf 'load 1%%\\rload 100%%\\n'; exit 2", "--dry")
         self.assertIn("error: no foo.h", out)
-        self.assertIn("\n  500\n", out)
-        self.assertNotIn("\n  400\n", out)
-        self.assertIn("\n  load 100%\n", out)
+        self.assertIn("\n    500\n", out)
+        self.assertNotIn("\n    400\n", out)
+        self.assertIn("\n    load 100%\n", out)
         n = next(int(x.split(":")[0]) for x in out.splitlines() if "error: no foo.h" in x and x.strip()[0].isdigit())
         log = (self.p.root / "build" / "dpcli" / "AA-1" / "c.log").read_text().splitlines()
         self.assertIn("error: no foo.h", log[n - 1])
@@ -76,13 +75,6 @@ class JobCommand(unittest.TestCase):
     def setUp(self):
         self.p = Project()
         self.addCleanup(self.p.cleanup)
-
-    def test_quoted_command_line(self):
-        self.p.ok("job", "start", "j", "20", "--no-tmux", "echo a; exit 3")
-        code, out, _ = self.p.run("job", "wait", "j", "20")
-        self.assertEqual(code, 3, out)
-        code, out, _ = self.p.run("lock", "cpu", "me", "--", "echo b; exit 4")
-        self.assertEqual((code, out.strip()), (4, "b"))
 
     def test_busy_lock_names_its_holder(self):
         first = subprocess.Popen([sys.executable, str(self.p.cli), "lock", "gpu", "first", "--", "bash", "-c", "echo in; sleep 2"],
