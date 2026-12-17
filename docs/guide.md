@@ -86,6 +86,10 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 | `/dp-update [--check] [--pin vN \| --unpin]` | updates dpcli to the latest release and tells what is new; `--check` only looks, `--pin`/`--unpin` only save the setting |
 | `/dp-help [question]` | how to work with dpcli in the chat; answers a question from this guide |
 
+## Progress
+
+`event` (except `note`), `accept` (except `--dry`) and `decide --ask` end with one line about the module: `payments: 3/8 cards merged · PY-4 checked, PY-5 started · 2 not started · gate Q2`. Cancelled cards are not counted. The coordinator sends it to the main session after every step, and you see it in the chat.
+
 ## Project layer
 
 `.dpcli-local/` (config key `local_dir`) is committed with the project and rendered by `init` on top of the distribution, so updating `.dpcli` never overwrites project changes:
@@ -109,7 +113,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 | `feedback show F-n\|TOPIC` | unique texts ×count with task IDs |
 | `feedback new "title" --match REGEX --scope project\|dpcli [--why]` | create a cluster F-n (ledger `.dpcli-local/feedback.jsonl`) |
 | `feedback fix F-n --where … [--pr URL]` · `wontfix F-n --why …` · `reopen F-n` | close / reject / reopen |
-| `stats [module] [--since D] [--tokens]` | tasks, created→accepted, rework rounds, frictions; check durations (median/max s); `--tokens`: context tokens of executors, reviewers and coordinators and per task, from Claude Code's subagent logs |
+| `stats [module] [--since D] [--tokens]` | tasks, created→accepted, rework rounds, frictions; median minutes per stage (work, wait for the check, review, merge) and the share of checks taken ready; check durations (median/max s); `--tokens`: context tokens of executors, reviewers and coordinators and per task, from Claude Code's subagent logs |
 | `contribute F-n [--title T] [--new]` | dpcli-scope fix from `.dpcli` branch `improve/*` → PR to the hub (origin or fork), or +1 on a similar open one (with a fix for a similar issue — a PR with `Fixes #N`); no commits → issue, which the hub's CI implements as a PR or closes as not planned if its author is trusted (owner, member, collaborator), else it waits for a human; no `gh` → `build/dpcli/contribute-F-n/` with issue text and patches. After the PR `.dpcli` goes back to `main` (updates keep coming); again with commits on the PR's branch → pushed to the same PR |
 
 ## Updating automatically
@@ -196,13 +200,13 @@ User decisions reach the coordinator via `decide` → `inbox`, not by retelling.
    .dpcli/dpcli event PY-1 started --note "dp-engineer"
    ```
    `task new` itself creates the task's working copy and branch (`<task_copy>` on `<task_branch>` from the module branch, with git-crypt and preparation — see "Working copies"; reuses them if present; `--no-copy` — do not create). Then the coordinator starts the **executor** with the message being the output of `.dpcli/dpcli task brief PY-1` as is (one task, its own copy).
-4. The executor reads the plan by sections, works in its copy, does a trial run `accept PY-1 --dry` and submits a report:
+4. The executor reads the plan by sections, works in its copy, commits, merges the fresh module branch (`task sync PY-1`), does a trial run `accept PY-1 --dry` and submits a report:
    ```
    .dpcli/dpcli plan payments PY-1
    .dpcli/dpcli report --template PY-1 > r.json   # fill in
    .dpcli/dpcli report PY-1 < r.json
    ```
-   The executor commits its own files on the task branch (`git commit -- <paths>`); branch merges belong to the coordinator and the main session (rules — `.claude/dpcli-workflow.md`).
+   The executor commits its own files on the task branch (`git commit -- <paths>`); other merges belong to the coordinator and the main session (rules — `.claude/dpcli-workflow.md`).
 5. The coordinator accepts: `.dpcli/dpcli accept PY-1 -j 4`. FAIL — back for rework; PASS for a type with `dpcli_review: true` — state `checked` (awaits review, `--no-review` — accepted right away), without review — `accepted`.
 6. Review (a fresh `dp-reviewer`): `.dpcli/dpcli review PY-1 --verdict rework --from - < review.json`; the coordinator looks at `review PY-1 --show` and decides: `event PY-1 accepted --note "per review"` or rework.
 7. Merge: task branch → module branch (in the module copy), `.dpcli/dpcli event PY-1 merged --commit <hash>`; fresh changes from the module base — `.dpcli/dpcli sync payments`; a finished module into its base (feature branch) — delivery: `.dpcli/dpcli deliver payments` (squash, journal → `decisions.md` and `summary.md`). Feature branch into `main_branch` — the user's decision (usually an MR); with `protect_main: true`, `deliver`/`merge` into it only with an explicit `--into` and only for a module created from it.

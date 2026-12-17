@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from .. import agents, config, copies, gitx, reexec
-from ..journal import add_event, by_default, expect_arg, find_task
+from ..journal import add_event, by_default, expect_arg, find_task, progress
 from ..util import CLI, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
 from .jobs import job_start, qualify, tmux_args, tmux_opts
 
@@ -320,12 +320,19 @@ def check_key(c):
     return hashlib.sha1(json.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
 
 
+def code_tree(cwd, mod):
+    """Hash of HEAD's files without the module journal: the task branch and its merge into the module branch differ by it."""
+    files = gitx.gitr("ls-tree", "-r", "-z", "--full-tree", "HEAD", cwd=cwd).stdout.split("\0")
+    code = [f for f in files if not f.partition("\t")[2].startswith(f"{config.plan_dir()}/{mod}/")]
+    return hashlib.sha1("\0".join(code).encode()).hexdigest() if files[0] else ""
+
+
 def reusable(cwd, mod, stores):
-    """{check name: stored result} that passed on this tree; {} when the copy has uncommitted work."""
+    """{check name: stored result} that passed on this code; {} when the copy has uncommitted work."""
     skip = [f"{config.plan_dir()}/{mod}/", str(config.get("checks.log_dir") or "build/dpcli")]
     if any(not path_in(f, skip) for _xy, f in gitx.status_entries(cwd, "--untracked-files=all")):
         return {}
-    tree = gitx.gitr("rev-parse", "HEAD^{tree}", cwd=cwd).stdout.strip()
+    tree = code_tree(cwd, mod)
     out = {}
     for s in stores:
         for n, v in (read_json(s) or {}).items():
@@ -407,7 +414,7 @@ def cmd_accept(a):
           + ("" if allok else "; logs " + rel(logdir)))
     # summary over all card checks: latest result of each (for the copy's current HEAD)
     head = gitx.gitr("rev-parse", "--short", "HEAD", cwd=cwd).stdout.strip()
-    tree = gitx.gitr("rev-parse", "HEAD^{tree}", cwd=cwd).stdout.strip()
+    tree = code_tree(cwd, mod)
     resf = logdir / "results.json"
     store = read_json(resf) or {}
     for name, ok, val, log, dur in res:
@@ -434,9 +441,11 @@ def cmd_accept(a):
         kind = "accepted" if allok and full_set and not a.no_accept and not need_rev else "checked"
         add_event(home, a.id, kind, by_default(a), note=f"{n_ok}/{len(allnames)} {summ}", commits=a.commit,
                   head=head if allok and full_set else None,  # merge warns about commits after it
-                  durs={name: round(dur) for name, ok, val, log, dur in res if name not in reused_names})
+                  durs={name: round(dur) for name, ok, val, log, dur in res if name not in reused_names},
+                  reused=len(reused) or None)
         if allok and full_set and need_rev:
             print(f"{a.id}: PASS -> review: {agents.reviewer_name()} (job: {CLI} task brief {a.id} --review), verdict: {CLI} review {a.id}")
+        print(progress(mod, home))
     sys.exit(0 if allok else 1)
 
 

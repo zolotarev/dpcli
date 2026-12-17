@@ -1,5 +1,6 @@
 """Frictions: the same checks ran up to four times per task (executor --dry, coordinator, reviewer, after merge) —
 a passing result on the same tree is reused; files outside scope cost a rework round — now a warning."""
+import json
 import unittest
 
 from helpers import Project
@@ -47,6 +48,49 @@ class Reuse(unittest.TestCase):
         self.p.ok("task", "set", self.tid, "--check", "c", f"echo y >> {self.runs}", "exit=0", cwd=self.mc)
         self.p.ok("accept", self.tid, "--dry", cwd=self.tc)
         self.assertEqual(self.count(), 5)
+
+    def merge(self, tid):
+        self.p.ok("merge", f"aa/{tid}", cwd=self.mc)
+        return self.p.ok("accept", tid, "--here", cwd=self.mc)
+
+    def neighbour(self):
+        """Another task merged into the module branch."""
+        out = self.p.ok("task", "new", "aa", "--type", "dp-writer", "--title", "N", "--scope", "n/", "--check", "c",
+                        "true", "exit=0", cwd=self.mc)
+        tid = out.split(":")[0]
+        tc = self.p.copies / "proj" / f"aa-{tid}"
+        (tc / "n.txt").write_text("n", encoding="utf-8")
+        self.p.commit_all("n", cwd=tc)
+        self.p.ok("merge", f"aa/{tid}", cwd=self.mc)
+
+    def test_merge_of_the_checked_code_is_not_rerun(self):
+        self.p.ok("accept", self.tid, "--dry", cwd=self.tc)
+        self.p.ok("accept", self.tid, cwd=self.mc)
+        self.assertIn("reused", self.merge(self.tid))  # the module branch differs by the journal only
+        self.assertEqual(self.count(), 1)
+        ev = [json.loads(x) for x in (self.mc / "docs/plan/aa/events.jsonl").read_text().splitlines()]
+        self.assertEqual([e.get("reused") for e in ev if e["ev"] == "accepted"], [1, 1])
+        (self.mc / "late.txt").write_text("x", encoding="utf-8")
+        self.p.commit_all("code outside the journal", cwd=self.mc)
+        self.p.ok("accept", self.tid, "--here", cwd=self.mc)
+        self.assertEqual(self.count(), 2)
+
+    def test_merge_with_a_neighbour_is_rerun_unless_synced(self):
+        self.p.ok("accept", self.tid, "--dry", cwd=self.tc)
+        self.neighbour()
+        self.p.ok("accept", self.tid, cwd=self.mc)
+        self.p.ok("task", "sync", self.tid, cwd=self.tc)
+        self.p.ok("accept", self.tid, "--dry", cwd=self.tc)
+        self.assertEqual(self.count(), 2)  # other code: the old result does not count
+        self.p.ok("accept", self.tid, cwd=self.mc)
+        self.merge(self.tid)
+        self.assertEqual(self.count(), 2)
+
+    def test_merge_over_a_neighbour_without_sync_runs_again(self):
+        self.p.ok("accept", self.tid, cwd=self.mc)
+        self.neighbour()
+        self.merge(self.tid)
+        self.assertEqual(self.count(), 2)
 
     def test_failed_result_is_not_reused(self):
         self.p.ok("task", "set", self.tid, "--drop-check", "c", cwd=self.mc)

@@ -14,7 +14,7 @@ Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> 
 ## Lifecycle
 1. Plan `{{plan_dir}}/<m>.md`: goal, user decisions, tasks with scope and acceptance, waves, stop conditions.
 2. Branch `{{module_branch}}` **from the module base** — the feature branch the main session is on (`module new` takes the current branch; another — `--from`); copy, coordinator; contracts before the tasks that share an interface.
-3. Waves: ≤ 4 executors at once; task → card → copy and branch `<m>/<ID>` from `{{module_branch}}` → acceptance (see "Acceptance").
+3. ≤ 4 executors at once; a task starts once its dependencies are merged (a wave is an order, not a stop) and no running `scope` overlaps; task → card → copy and branch `<m>/<ID>` from `{{module_branch}}` → acceptance (see "Acceptance").
 4. Gate (stop condition or a fork outside the plan): `{{cli}} decide <m> "question" --ask` → main session asks the user → `answer`.
 5. User check → on approval `{{cli}} deliver <m>`: one squash commit into the module base (`--into` — another branch); of the journal only `decisions.md` and `summary.md` go there; the full journal stays in `{{module_branch}}`. Don't develop the module branch after delivery. Feature branch into `{{main_branch}}` — only by the user's decision (usually an MR merged by a human); `deliver`/`merge` into `{{main_branch}}` — only with explicit `--into`.
 
@@ -28,8 +28,8 @@ Only these formats:
 | coordinator → reviewer | output of `{{cli}} task brief <ID> --review` as is |
 | executor → coordinator | one line: `<ID> reported` \| `<ID> blocked: <reason ≤15 words>` \| `<ID> contract: <what to change>` |
 | reviewer → coordinator | `<ID> review accept` \| `<ID> review rework <n issues>` |
-| coordinator → main | `<m>: <n> accepted, <n> in progress; gate Q<n>`, `<m>: wave <n> done` (long context: main starts a fresh coordinator) or `<m> done` |
-| main → user | free form, from `{{cli}} status` / `{{cli}} digest` |
+| coordinator → main | after every step (launch, acceptance, rework, merge, gate) one message: the last line of `event`/`accept`/`decide --ask` as is, + `; plan: <n> more` if plan tasks have no cards yet; `<m>: wave <n> done` (long context: main starts a fresh coordinator) or `<m> done` |
+| main → user | progress — that line, nothing more; else free form, from `{{cli}} status` / `{{cli}} digest` |
 
 - Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`). Missing info — ask in one line.
 
@@ -41,7 +41,7 @@ The coordinator writes it so the executor has nothing to search for:
 - interface contracts with versions (`--contract <name>@<version>`);
 - how to do it when not obvious — `task note` (files, functions, format, GPU/CPU lock, where data is).
 
-`accept` fails on `dont_touch`, warns on files outside `scope`; a passing `accept --dry` on the same tree is reused (`--fresh` re-runs).
+`accept` fails on `dont_touch`, warns on files outside `scope`; a passing `accept --dry` on the same code is reused, after the merge too (`--fresh` re-runs).
 
 ## Contracts
 `{{contracts_dir}}/<m>.md` — per interface: owner and consumers, the exact interface (signatures, fields, units, axes, types, behaviour on missing data, invariants), version.
@@ -72,7 +72,7 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 
 ## Journal
 - `{{plan_dir}}/<m>/` — cards, reports, `events.jsonl`, `decisions.jsonl`; append-only, only via commands. `deliver` folds it into `decisions.md` and `summary.md`. Full view for the coordinator — `{{cli}} render <m>`.
-- Executor: `{{cli}} task show <ID>` → work → `{{cli}} accept <ID> --dry` → `{{cli}} report <ID>` (per-task file; schema `report --template`; `uncertain` — doubts and what was checked; `dp_feedback`). `report` is the only write into the module copy.
+- Executor: the steps of `task brief`; `{{cli}} report <ID>` (per-task file; schema `report --template`; `uncertain` — doubts and what was checked; `dp_feedback`). `report` is the only write into the module copy.
 - Coordinator: `{{cli}} inbox <m>` at the start of every step; journal commit — `git add {{plan_dir}}/<m> && git commit -m "…" -- {{plan_dir}}/<m>`.
 
 ## Documentation

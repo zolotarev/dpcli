@@ -24,7 +24,7 @@ flowchart LR
 ## Next (open frictions, by frequency)
 | Friction | Reports | Direction |
 |---|---|---|
-| shared test database and ports between parallel copies | 15 | project matter; dpcli can offer per-task slots (`{slot}`, `{port}` in `checks.env`) |
+| shared test database and ports between parallel copies | 15 | project matter; dpcli can offer per-task slots (`{slot}`, `{port}` in `checks.env`); decide by the stage times in `stats` |
 | no baseline: pre-existing failures look like new ones | 6 | `accept --baseline`: the same checks on the module base |
 
 Order follows the ledgers of projects using dpcli: `feedback` issues and their `+1`s. A fix is confirmed when the same friction stops coming back (`⚠ after fix`).
