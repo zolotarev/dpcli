@@ -20,11 +20,11 @@ flowchart LR
 
 - Quality and speed over prompt size: agents on the main session's model, "correct and finished" instead of "don't polish", passing checks reused, scope as a warning, fewer coordinator hand-offs, update check on every task start; the hub finishes PRs itself (CI rework, label `hub` + the hub-triage skill), senders are never waited for.
 - No silent false success (found by probing a temporary project: agents do not report a false PASS): `deliver` refuses and `status` shows accepted but unmerged tasks, `merge` warns about unaccepted or later changed work, `accept` names changed tests and records a skipped scope check.
+- Old failures told from new ones (`accept --baseline`), tests that must fail without the change (`--proves`).
 
 ## Next (open frictions, by frequency)
 | Friction | Reports | Direction |
 |---|---|---|
 | shared test database and ports between parallel copies | 15 | project matter; dpcli can offer per-task slots (`{slot}`, `{port}` in `checks.env`); decide by the stage times in `stats` |
-| no baseline: pre-existing failures look like new ones | 6 | `accept --baseline`: the same checks on the module base |
 
 Order follows the ledgers of projects using dpcli: `feedback` issues and their `+1`s. A fix is confirmed when the same friction stops coming back (`⚠ after fix`).

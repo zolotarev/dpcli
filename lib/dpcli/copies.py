@@ -67,15 +67,17 @@ def rollback(path, branch=None):
 
 
 def create(path, branch, base=None):
-    """Copy at path on branch; if base is given — a new branch from base. Failure — rollback and DpError.
+    """Copy at path on branch; if base is given — a new branch from base (branch None — detached at base). Failure —
+    rollback and DpError.
 
     Decryption is checked by setup()."""
     path = Path(path)
-    args = ["worktree", "add", "--no-checkout"] + (["-b", branch, str(path), base] if base else [str(path), branch])
+    new = ["-b", branch] if branch else ["--detach"]
+    args = ["worktree", "add", "--no-checkout"] + ([*new, str(path), base] if base else [str(path), branch])
     r = gitx.gitr(*args)
     gitx.reset_worktrees()
     if r.returncode:
-        if base and not gitx.copy_of(branch) and gitx.branch_exists(branch):
+        if base and branch and not gitx.copy_of(branch) and gitx.branch_exists(branch):
             gitx.gitr("branch", "-D", branch)
         raise DpError(f"git worktree add {pretty(path)}: {gitx.gerr(r)}")
     try:
@@ -128,7 +130,7 @@ def hooks_dir(root=None):
     return hp.strip().rstrip("/").removeprefix("./") if hp and not os.path.isabs(os.path.expanduser(hp)) else None
 
 
-def setup(path):
+def setup(path, keep_bg=True):
     """Set up a copy per the config's worktree.*; idempotent (leaves what exists). → result lines."""
     path = Path(path).resolve()
     main = gitx.main_worktree()
@@ -172,7 +174,7 @@ def setup(path):
         env = dict(os.environ, DPCLI_COPY=str(path), DPCLI_MAIN_COPY=str(main),
                    DPCLI_BRANCH=gitx.git("branch", "--show-current", cwd=path))
         to = int(config.get("worktree.setup_timeout", 1800))
-        code, out = run_bash(str(cmd), to, keep_bg=True, cwd=path, env=env)  # setup may start a dev server
+        code, out = run_bash(str(cmd), to, keep_bg=keep_bg, cwd=path, env=env)  # setup may start a dev server
         ok, tail = code == 0, out.strip().splitlines()[-3:]
         lines.append(f"worktree.setup: {'ok' if ok else 'ERROR — ' + ' | '.join(tail)}")
         if not ok:
