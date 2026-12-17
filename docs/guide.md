@@ -302,7 +302,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 .dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review --template
 ```
 
-`accept` prints a `PASS/FAIL name value` table, with the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
+`accept` prints a `PASS/FAIL name value` table, with the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
 
 The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP` (also written into the event note). The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
 
@@ -356,7 +356,7 @@ Registries: `docs.registries` (default `[research, contracts]`; `decisions` only
 ### Long runs and locks
 
 ```
-.dpcli/dpcli job start <name> <timeout_s> <command…>     # in the background; rc is always written, 124 — timeout
+.dpcli/dpcli job start <name> <timeout_s> <command…>     # in the background; one quoted argument is a shell line; rc is always written, 124 — timeout
 .dpcli/dpcli job wait <name> <timeout_s>                  # waits, prints the code and log tail
 .dpcli/dpcli job status [name] [--all]  |  job stop <name>  |  job attach <name>
 .dpcli/dpcli job --lock cpu|gpu start <name> <timeout_s> <command…>

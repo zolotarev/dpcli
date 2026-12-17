@@ -40,6 +40,11 @@ def job_files(name):
     return d / f"{name}.pid", d / f"{name}.log", d / f"{name}.rc"
 
 
+def shell_line(cmd):
+    """A whole command given as one quoted argument ("make a && make b") is a shell line, not a program name."""
+    return ["bash", "-c", cmd[0]] if len(cmd) == 1 and re.search(r"\s", cmd[0]) and not shutil.which(cmd[0]) else cmd
+
+
 def job_start(name, limit, cmd, tm=None):
     """tm: tmux session (tmux_opts) or None; no tmux/session -> background with a `dpcli: …` warning."""
     pidf, log, rcf = job_files(name)
@@ -219,7 +224,7 @@ def cmd_job(a):
     if a.action == "start":
         if not a.cmd or a.timeout is None:
             raise DpError(f"{CLI} job start <name> <timeout_s> <command…>")
-        cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
+        cmd = shell_line(a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd)
         if a.lock:
             cmd = [*reexec.self_cmd(), "lock", a.lock, short_name, "--", *cmd]
         job_start(a.name, a.timeout, cmd, tmux_opts(a))
@@ -328,7 +333,7 @@ def cmd_lock(a):
     if "--" not in args or len(args) < 4 or args[0] not in ("cpu", "gpu"):
         raise DpError(usage)
     k = args.index("--")
-    head, cmd = args[:k], args[k + 1:]
+    head, cmd = args[:k], shell_line(args[k + 1:])
     if not cmd or len(head) < 2:
         raise DpError(usage)
     res, holder, timeout = head[0], head[1], None

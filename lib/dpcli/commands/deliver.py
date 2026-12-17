@@ -382,7 +382,7 @@ def cmd_deliver(a):
         home = top / rel_dir
         if not (home / "events.jsonl").exists() and not (home / "module.json").exists():
             raise DpError(f"no dpcli journal in {rel_dir}")
-        if gitx.dirty(top):
+        if gitx.settle(top):
             raise DpError(f"copy {pretty(top)} is dirty — commit or discard changes first")
         if a.dry:
             print(f"{rel_dir}: will keep {', '.join(keep)}; will delete {len(gitx.git('ls-files', '--', rel_dir).splitlines())} journal files")
@@ -440,9 +440,9 @@ def cmd_deliver(a):
         jm = journal_commit(mcopy)
         if jm:
             print(f"dpcli journal committed in {pretty(mcopy)}")
-        if gitx.dirty(mcopy):
+        if gitx.settle(mcopy):
             raise DpError(f"module copy {pretty(mcopy)} is dirty — uncommitted changes will not be delivered")
-    if gitx.dirty(target):
+    if gitx.settle(target):
         raise DpError(f"copy {pretty(target)} is dirty — refusing")
     from .docs import resolve_generated
     keep_items(a.module)  # before the squash touches the target: a failure here leaves nothing half-done

@@ -264,7 +264,7 @@ def agent_usage(task_module, since=""):
 def _log_ctx(f, since):
     """(first user message, context tokens of turns since `since`, largest one turn's context) of a Claude Code log."""
     import json
-    first, ctx, peak = None, 0, 0
+    first, ctx, peak, last = None, 0, 0, None
     for line in f.open(errors="replace"):
         try:
             r = json.loads(line)
@@ -274,6 +274,11 @@ def _log_ctx(f, since):
             c = (r.get("message") or {}).get("content")
             first = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
         u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" else None
+        if u:  # one answer is logged as several lines (a line per content block), each with the whole usage
+            mid = r["message"].get("id")
+            if mid and mid == last:
+                continue
+            last = mid
         if u and str(r.get("timestamp", "")) >= since:
             n = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
             ctx, peak = ctx + n, max(peak, n)
