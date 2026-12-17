@@ -267,7 +267,7 @@ def cmd_job(a):
         if rcf.exists():
             rc = int(rcf.read_text().strip() or 1)
             print(f"{a.name}: code {rc}")
-            print("\n".join(log.read_text(errors="replace").splitlines()[-20:]))
+            print("\n".join(log.read_text(errors="replace").splitlines()[-40 if rc else -20:]))
             sys.exit(rc)
         if not job_alive(pid):
             print(f"{a.name}: aborted (no exit code: stopped by job stop or killed)")
@@ -345,7 +345,7 @@ def cmd_lock(a):
     tm = tmux_opts(tm_args)
     slots = lock_slots(res)
     deadline = time.time() + timeout if timeout else None
-    got = None
+    got, said = None, False
     while got is None:
         for lp in slots:
             f = open(lp, "a")
@@ -359,6 +359,14 @@ def cmd_lock(a):
             if deadline and time.time() > deadline:
                 print(f"lock {res}: timed out after {timeout} s waiting", file=sys.stderr)
                 sys.exit(124)
+            if not said:  # a silent wait looks like a hung command
+                said = True
+                try:
+                    who = json.loads(Path(str(slots[0]) + ".info").read_text())["holder"]
+                except (OSError, ValueError, KeyError):
+                    who = "another process"
+                print(f"lock {res}: waiting, held by {who}" + (f" (+{len(slots) - 1} more slots)" if len(slots) > 1 else ""),
+                      file=sys.stderr, flush=True)
             time.sleep(0.2)
     f, lp = got
     ip = Path(str(lp) + ".info")
