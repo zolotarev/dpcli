@@ -18,16 +18,16 @@ h1{font-size:1.4em}h2{font-size:1.1em}section,details{border-top:1px solid var(-
 table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.2em .8em .2em 0;vertical-align:top}th{font-weight:400;color:var(--dim)}
 td:nth-child(2){width:45%;overflow-wrap:anywhere}.dim{color:var(--dim)}.stuck,.warn{color:var(--warn);font-weight:600}"""
 # the age is counted here, from epoch ms: the page may be open for hours and in another time zone than the journal
-JS = """const STALE=%d;let seen=Date.now();
+JS = """const STALE=%d;let seen=Date.now(),bad=false;
 function tick(){for(const e of document.querySelectorAll('[data-t]')){const m=Math.max(0,Math.floor((Date.now()-e.dataset.t)/6e4));
 const stuck=e.hasAttribute('data-live')&&m>=STALE;e.classList.toggle('stuck',stuck);
 e.textContent=(stuck?'stuck ':'')+(m<60?m+' min':m<1440?Math.floor(m/60)+' h':Math.floor(m/1440)+' d')}
 const n=document.querySelectorAll('.stuck').length;document.getElementById('stuck').textContent=n?n+' stuck':'';
-document.getElementById('off').textContent=Date.now()-seen>3e4&&!document.hidden?'no connection to dpcli, data is old':''}
-async function load(){if(document.hidden||location.protocol==='file:')return;try{const r=await fetch(location.href);if(!r.ok)return;
+document.getElementById('off').textContent=(bad||Date.now()-seen>3e4)&&!document.hidden?'no connection to dpcli, data is old':''}
+async function load(){if(document.hidden||location.protocol==='file:')return;try{const r=await fetch(location.href);if(!r.ok)throw 0;
 const d=new DOMParser().parseFromString(await r.text(),'text/html');
 for(const o of document.querySelectorAll('details[open]')){const x=d.getElementById(o.id);if(x)x.open=true}
-document.body.replaceWith(document.adoptNode(d.body));seen=Date.now()}catch(e){}tick()}
+document.body.replaceWith(document.adoptNode(d.body));seen=Date.now();bad=false}catch(e){bad=true}tick()}
 addEventListener('DOMContentLoaded',()=>{tick();setInterval(load,12000);document.addEventListener('visibilitychange',load)})""" % STALE_MIN
 
 
