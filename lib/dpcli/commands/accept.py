@@ -355,7 +355,7 @@ def on_base(a, card, by_name, cwd, mod, res, logdir):
     jobs += [("proves", n, log) for n, ok, _, log, _ in res if ok and by_name[n].get("proves")]
     work = task_files(card, cwd, mod) if jobs else None
     if not work or not work[0]:  # merged or another branch: there is no "before"
-        return [("SKIP", k, f"{n}: no changes of the task in {rel(cwd)}") for k, n, _ in jobs if k == "baseline"]
+        return [("SKIP", k, f"{n}: no changes of the task in {rel(cwd)}") for k, n, _ in jobs]
     files, rev = work
     tests = [f for f in files if TEST_PATH.search(f)]
     body = {f: (Path(cwd) / f).read_bytes() if (Path(cwd) / f).is_file() else b"" for f in tests}
@@ -363,7 +363,8 @@ def on_base(a, card, by_name, cwd, mod, res, logdir):
     path = logdir / "baseline.json"
     store = read_json(path) or {}
     key = lambda kind, n: [gitx.git("rev-parse", rev, cwd=cwd), check_key(by_name[n]), stamp[kind]]
-    todo = [(k, n) for k, n, _ in jobs if a.fresh or (store.get(f"{k}:{n}") or {}).get("key") != key(k, n)]
+    kept = lambda r, k, n: r.get("key") == key(k, n) and Path(r["log"]).is_file()  # logs may have been cleaned up
+    todo = [(k, n) for k, n, _ in jobs if a.fresh or not kept(store.get(f"{k}:{n}") or {}, k, n)]
     if todo:
         try:
             with baseline.base_copy(config.task_copy(mod, a.id), key(*todo[0])[0]) as copy:
@@ -426,6 +427,18 @@ def accept_bg(a, cwd, logdir):
     sys.exit(0)
 
 
+def all_checks(card):
+    """The card's checks plus the project's `checks.always`; a card check with the same name replaces the common one."""
+    from .task import validate_checks  # lazy: task imports this module
+    own, always = card.get("accept") or [], config.get("checks.always") or []
+    try:
+        validate_checks(always)
+    except DpError as e:
+        raise DpError(f"config checks.always: {e}")
+    names = {c.get("name") for c in own}
+    return own + [c for c in always if c["name"] not in names]
+
+
 def check_key(c):
     """A stored result counts only for the same check definition (task set may change cmd/expect)."""
     return hashlib.sha1(json.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
@@ -468,7 +481,8 @@ def expected_seconds(logdir, home, tid, checks, jobs, base=False):
 def cmd_accept(a):
     mod, home = find_task(a.id)
     card = read_json(home / "tasks" / f"{a.id}.json")
-    checks = [c for c in card.get("accept", []) if not a.only or c.get("name") in a.only]
+    card["accept"] = all_checks(card)
+    checks = [c for c in card["accept"] if not a.only or c.get("name") in a.only]
     if not checks:
         raise DpError(f"{a.id}: no checks in card" + (f" named {a.only}" if a.only else ""))
     cwd = a.cwd
@@ -545,7 +559,7 @@ def cmd_accept(a):
             continue
         store[name] = {"ok": ok, "val": val, "t": now(), "head": head, "tree": tree, "key": keys.get(name), "dur": round(dur)}
     write_json(resf, store)
-    allnames = [c.get("name") for c in card.get("accept", [])]
+    allnames = [c.get("name") for c in card["accept"]]
     cur = {n: store[n] for n in allnames if n in store and (store[n].get("tree") or store[n].get("head")) in (tree, head)}
     n_ok = sum(1 for v in cur.values() if v["ok"])
     if a.only or len(cur) < len(allnames):

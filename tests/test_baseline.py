@@ -83,10 +83,17 @@ class Accept(unittest.TestCase):
         self.assertIn("not new", out)
         self.assertNotIn("on the base", err)  # kept for the same base
         self.assertIn("old on the base", self.accept("--baseline", "--dry", "--fresh")[2])
+        next(self.p.root.parent.rglob("baseline/old.log")).unlink()  # logs cleaned up: run again, not a crash
+        self.assertIn("old on the base", self.accept("--baseline", "--dry")[2])
 
     def test_proves(self):
         self.task("--check", "t", "sh tests/t.sh", "exit=0", "--proves", "t")
         self.assertIn("must fail without the change", self.p.ok("task", "show", "AA-1", cwd=self.mc))
+        git("checkout", "--", "a.txt", cwd=self.tc)
+        self.p.ok("task", "set", "AA-1", "--check", "t", "true", "exit=0", "--proves", "t", cwd=self.mc)
+        self.assertRegex(self.accept("--dry")[1], r"SKIP proves +t: no changes of the task")
+        self.p.ok("task", "set", "AA-1", "--check", "t", "sh tests/t.sh", "exit=0", "--proves", "t", cwd=self.mc)
+        (self.tc / "a.txt").write_text("new\n")
         t = self.tc / "tests" / "t.sh"
         t.parent.mkdir()
         t.write_text("test -f a.txt\n")

@@ -1,4 +1,5 @@
 """task new|show|brief|set|note|sync, module init."""
+import difflib
 import json
 import re
 import sys
@@ -6,8 +7,8 @@ from pathlib import Path
 
 from .. import agents, config, copies, gitx
 from ..journal import (ID_RE, add_event, addenda, all_modules, by_default, check_area, check_code, ensure_module, expect_arg, home_root,
-                       find_task, module_home, module_meta, reserved_codes, task_cards)
-from .accept import check_bounds
+                       find_task, module_home, module_meta, reserved_codes, task_cards, task_states, FINAL)
+from .accept import _pat, all_checks, check_bounds, path_in
 from ..util import CLI, DpError, Parser, hm, lang_commit, now, pretty, read_json, read_jsonl, rel, short, subgroup, write_json
 
 CARD_TEMPLATE = {
@@ -85,6 +86,7 @@ def cmd_task_new(a):
     empty = missing_for_brief(card)
     print(f"{a.id}: {rel(p)}" + (f"; empty: {', '.join(empty)} — brief will refuse (fill in: {CLI} task set {a.id} …)"
                                   if empty else ""))
+    print_bounds(card, home_root(home))
     hint = related_tests(card, home_root(home))
     if hint:
         print(f"tests referencing scope files — add those the change will touch ({CLI} task set {a.id} scope+=PATH): "
@@ -128,10 +130,53 @@ def check_plan_ref(mod, ref):
         raise DpError(f"plan_ref \"{ref}\" is not a section of {rel(path)} (sections: {CLI} plan {mod})")
 
 
+def print_bounds(card, root, changed=("scope",)):
+    """Warnings about scope/dont_touch: an entry no file of the base matches (a typo or a new file), files that
+    an unfinished task has in its scope too. Nothing when `changed` fields do not concern them."""
+    if not {"scope", "dont_touch"} & set(changed):
+        return
+    rev = card["base"] if gitx.branch_exists(card["base"]) else "HEAD"
+    files = [f for f in gitx.git("ls-tree", "-r", "-z", "--name-only", "--full-tree", rev, cwd=root).split("\0") if f]
+    for key, note in (("scope", "fine for a new file"), ("dont_touch", "protects nothing")):
+        for e in card.get(key) or []:
+            pats = [p.removeprefix("!") for p in _pat(e)]
+            if any(path_in(f, pats) for f in files) or any((Path(root) / p).exists() for p in pats if p.strip("./")):
+                continue
+            print(f"warning: {key} «{short(e, 80)}» matches no file of {rev}{similar(pats[0], files)} — {note}")
+    print_shared(card, files)
+
+
+def print_shared(card, files):
+    mine = _pats(card)
+    paths = [f for f in dict.fromkeys(files + mine) if path_in(f, mine)]
+    for home in all_modules().values() if paths else ():
+        st = task_states(home)
+        for tid, c in task_cards(home).items():
+            state = st.get(tid, {}).get("status", "created")
+            both = [f for f in paths if path_in(f, _pats(c))] if tid != card["id"] and state not in FINAL else []
+            if both:
+                print(f"warning: scope shared with {tid} ({state}): {', '.join(both[:3])}"
+                      + (f" … (+{len(both) - 3})" if len(both) > 3 else "") + " — run them one after the other or split the files")
+
+
+def _pats(card):
+    return [p for e in (card or {}).get("scope") or [] for p in _pat(e)]
+
+
+def similar(path, files):
+    """" (did you mean X?)": a file of the same name elsewhere or a close name in the same directory."""
+    d, _, name = path.rstrip("/").rpartition("/")
+    near = [f for f in files if f.rpartition("/")[2] == name][:1]
+    if not near:
+        pre = d + "/" if d else ""
+        here = {pre + f[len(pre):].split("/")[0] for f in files if f.startswith(pre)}
+        near = difflib.get_close_matches(path.rstrip("/"), here, n=1, cutoff=0.8)
+    return f" (did you mean {near[0]}?)" if near else ""
+
+
 def related_tests(card, cwd, limit=6):
     """Test files that mention a scope file's name: the change will likely touch them, so they belong in the scope.
     A heuristic (name match, paths containing test/spec), printed as a hint only."""
-    from .accept import _pat, path_in
     pats = [p for e in card.get("scope") or [] for p in _pat(e)]
     stems = {Path(p).stem for p in pats if p and not p.startswith("!") and not any(c in p for c in "*?[")
              and len(Path(p).stem) >= 4 and Path(p).suffix}
@@ -348,6 +393,7 @@ def cmd_task_set(a):
             for k in dict.fromkeys(c.split(":")[0] for c in changed)}
     add_event(home, a.id, "edited", by_default(a), note=", ".join(changed), diff=diff)
     print(f"{a.id}: changed — {', '.join(changed)}")
+    print_bounds(card, home_root(home), changed)
 
 
 def cmd_task_note(a):
@@ -398,9 +444,10 @@ def cmd_task_show(a):
             L += [f"{title}:"] + [f"  - {x}" for x in items]
         elif items:
             L.append(f"{title}: " + "; ".join(items))
-    if card.get("accept"):
+    checks = all_checks(card)
+    if checks:
         L.append(f"Acceptance ({CLI} accept {card['id']}; trial run before report: {CLI} accept {card['id']} --dry):")
-        L += [f"  - {fmt_check(c)}" for c in card["accept"]]
+        L += [f"  - {fmt_check(c)}" for c in checks]
     if card.get("notes"):
         L.append(f"Notes: {card['notes']}")
     adds = addenda(home, a.id)

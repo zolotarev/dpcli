@@ -18,8 +18,8 @@ from pathlib import Path
 
 from .. import config, gitx
 from ..journal import (FINAL, add_event, all_modules, by_default, check_area, guard_main, journal_commit, module_base,
-                       module_meta, task_cards, task_states, unmerged)
-from ..util import CLI, DpError, lang_commit, lang_text, now, pretty, read_json, read_jsonl, session_line
+                       module_meta, open_remarks, task_cards, task_states, unmerged)
+from ..util import CLI, DpError, lang_commit, lang_text, now, pretty, read_json, read_jsonl, session_line, short
 from .feedback import keep_items
 
 def gen_line():
@@ -188,6 +188,10 @@ def render_summary(mod, home, area=None, archive=None, plan=True):
             L += [one(r["summary"]), ""]
         elif s.get("note"):
             L += [one(s["note"]), ""]
+        remarks = [i for i in rv.get("issues") or [] if rv.get("track") and rv["verdict"] == "accept" and i.get("severity") == "major"]
+        if remarks:
+            L += [T("Review remarks:", "Замечания ревью:")]
+            L += [f"- {one(i['what'])} → {one(i.get('resolved') or T('open', 'открыто'))}" for i in remarks] + [""]
         for key, title in (("not_done", T("Not done", "Не сделано")), ("uncertain", T("Unsure", "Не уверен")),
                            ("questions", T("Executor questions", "Вопросы исполнителя"))):
             vals = [v for v in r.get(key) or [] if v]
@@ -423,6 +427,8 @@ def cmd_deliver(a):
     open_ = [t for t in cards if st.get(t, {}).get("status") not in FINAL]
     left = [f"{t}: {n} commit(s) not merged: {CLI} merge {c['branch']}" for t, c in cards.items()
             if (n := unmerged(c, st.get(t, {}), br))]
+    left += [f"{t}: review remark {n} open ({short(i['what'], 60)}): {CLI} review {t} --resolve {n} \"<task ID | commit | why not>\""
+             for t, n, i in open_remarks(home, st)]
     from ..journal import open_questions
     oq = [q.get("id") for q in open_questions(home)]
     if (open_ or oq or left) and not a.force:
@@ -482,7 +488,7 @@ def register(sp):
                    help="module already delivered: rebuild md from the journal in --from (default: archive tag), no commit")
     q.add_argument("--from", dest="from_", metavar="REF", help="for --rerender: tag or commit holding the module journal")
     q.add_argument("--area", help="for --rerender: area, if the journal's module.json has none")
-    q.add_argument("--force", action="store_true", help="deliver with open tasks and questions")
+    q.add_argument("--force", action="store_true", help="deliver with open tasks, questions and review remarks")
     q.add_argument("--dry", action="store_true", help="only show what would happen")
     q.add_argument("--by")
     q.set_defaults(func=cmd_deliver)

@@ -267,7 +267,7 @@ Task ID: `<CODE>-[stage]<n>[letter]` (`PY-7`, `PY-7a`, `PY-P8`); CODE is the mod
 
 The card (`<plan_dir>/<module>/tasks/<ID>.json`) is plain JSON: `id, module, type, title, goal, plan_ref, contracts[], copy, branch, base, scope[], dont_touch[], accept[], report_extra[], notes`; it can be edited by hand. A contract `<name>.Cx` with another module's name (`billing.C5`) points in `task show` to `<contracts_dir>/<name>.md`, not to the current module's contracts file. `task set` order: `--drop-check` first, then `--check`/`--test` (replace a check in one call); a value is JSON or a string, and for list fields a string is a comma-separated list.
 
-`task brief` refuses (exit 1, list of what is missing) if the card has no `goal`, no `scope` or no checks at all — the card is not ready to be issued; `task new` warns about such gaps. A check's `EXPECT` is parsed immediately in `task new`/`task set` (invalid — refusal).
+`task brief` refuses (exit 1, list of what is missing) if the card has no `goal`, no `scope` or no checks at all — the card is not ready to be issued; `task new` warns about such gaps. `task new` and `task set` also warn when a `scope` or `dont_touch` entry matches no file of the base (a typo, or a new file) and when an unfinished task of any module has the same files in its scope. A check's `EXPECT` is parsed immediately in `task new`/`task set` (invalid — refusal).
 
 An acceptance check is `{name, cmd, expect, cwd?, timeout?}` or `{name, tests: "<filter>"}` (command from `checks.tests`). `EXPECT`:
 
@@ -299,7 +299,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 ```
 .dpcli/dpcli accept <ID> [--only NAME] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
 .dpcli/dpcli report <ID> [file|-]  |  report <ID> --show [--full]  |  report --template [ID]
-.dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review --template
+.dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review <ID> --resolve <n> "<task ID | commit | why not>"  |  review --template
 ```
 
 `accept` prints a `PASS/FAIL name value` table, with the first error lines (numbered as in the log), the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
@@ -312,11 +312,15 @@ Checks on the code before the task run in a temporary copy of the base, set up l
 - `accept <ID> --baseline` runs the failed checks there and compares the error lines: `new: passes on the base`, `not new: the base fails with the same errors`, or how many error lines are new. The verdict stays FAIL: whether an old failure matters is the coordinator's decision.
 - `task new … --proves NAME` (or `task set`) marks a check whose tests must fail without the change. When it passes, `accept` also runs it on the base with the task's test files: passing there too gives `WARN proves`, the tests prove nothing. Costs one more run of that check; meant for fixes and new behaviour, not refactoring.
 
+`checks.always` in the config is a list of checks in the card format (`name`, `cmd`, `expect`, …) that `accept` adds to every card: linter, types, secret scan — the project's definition of done. A card check with the same name replaces the common one; the card itself still needs a check of its own.
+
 The `complexity` row: cognitive complexity (close to Sonar's: branches, loops, `catch`, ternaries, runs of `&&`/`||`, more when nested) of the functions the task added or made more complex, in JavaScript, TypeScript, Python, Go, Rust and Java. Over `checks.complexity` (default 25; 0 — off) is FAIL; old complex code that did not get worse, moved or not, passes. A comment `complexity: <why>` right above the function turns FAIL into `WARN`, with the reason in the output and the event note. Nested functions are scored separately. Parsed by `ast-grep` (`install.sh --tools`); without it — `SKIP`. Files marked `@generated` or `do not edit` in the first 500 bytes are ignored.
 
 Report (`report --template`): `status` (done|partial|blocked|failed), `summary`, `commits[]`, `checks[{name, value, pass}]`, `not_done[]`, `questions[]`, `images[]`, `how_to_check`, `uncertain`, `dp_feedback`, plus the card's `report_extra` keys. An invalid report is not saved; the error says what is wrong.
 
 Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (≤ 7) `{file, line, severity: blocker|major|minor, what, fix}`, `rerun[{name, value, pass}]`. A blocker with accept is an error.
+
+A `major` remark of an accepting review stays open until `review <ID> --resolve <n> "…"` says what became of it (a task ID — checked to exist, a commit, or why it is not done). `status` lists open remarks, `deliver` refuses while there is one (`--force` — delivers as is, the remark goes into `summary.md` as open). The latest review of a task counts; reviews recorded before this rule do not block.
 
 ### Plan, status, journal
 
