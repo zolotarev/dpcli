@@ -4,7 +4,8 @@ import unittest
 
 from helpers import DIST, Project
 
-ARGS = {"dp-status": "aa --since today", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa"}
+ARGS = {"dp-status": "aa --since today", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa",
+        "dp-update": "--check"}
 
 
 class SlashCommands(unittest.TestCase):
@@ -24,6 +25,14 @@ class SlashCommands(unittest.TestCase):
             cmd = re.search(r"^!`\.dpcli/dpcli (.+?) \$ARGUMENTS( --dry)?", text, re.M)
             self.assertNotIn("$", cmd[1], name)  # Claude Code refuses shell expansions in an injected command
             p.ok(cmd[1], *args.split(), *(cmd[2] or "").split())
+
+    def test_help_names_every_user_command(self):
+        text = (DIST / "skills/dp-help/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("disable-model-invocation: true", text)
+        self.assertNotIn("!`", text)  # $ARGUMENTS is a free-form question: never in a shell command
+        for name in {*ARGS, "dp-retro"}:
+            self.assertIn(f"`/{name}", text)
+        self.assertTrue((DIST / re.search(r"`\.dpcli/(docs/\S+)`", text)[1]).is_file())
 
     def test_renamed_skill(self):
         p = Project()

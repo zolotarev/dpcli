@@ -83,6 +83,8 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 | `/dp-digest [--since 2h\|1d\|DATE]` | decisions, accepted tasks and commits of the period |
 | `/dp-deliver <module>` | delivers a finished module (typing it is your approval) or says what is still open |
 | `/dp-retro` | process review: clusters frictions, applies improvements |
+| `/dp-update [--check] [--pin vN \| --unpin]` | updates dpcli to the latest release and tells what is new |
+| `/dp-help [question]` | how to work with dpcli in the chat; answers a question from this guide |
 
 ## Project layer
 
