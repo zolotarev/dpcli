@@ -166,6 +166,12 @@ class Update(unittest.TestCase):
         self.assertEqual(git("rev-parse", "HEAD", cwd=d), git("rev-parse", f"v{self.v0 + 1}^{{commit}}", cwd=d))
         self.assertIn(".dpcli", git("show", "--stat", "HEAD", cwd=self.p.root))  # the pointer at the tag is committed
 
+    def test_bad_pin_is_refused(self):
+        code, _, err = self.p.run("update", "--pin", "70", env=self.env)
+        self.assertEqual(code, 1)
+        self.assertIn("--pin 70: expected vN", err)
+        self.assertFalse((self.p.root / ".dpcli-local/update.json").exists())
+
     def test_pin(self):
         self.release(self.v0 + 1)
         self.release(self.v0 + 2, "SECOND")

@@ -30,7 +30,7 @@ class SlashCommands(unittest.TestCase):
         text = (DIST / "skills/dp-help/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("disable-model-invocation: true", text)
         self.assertNotIn("!`", text)  # $ARGUMENTS is a free-form question: never in a shell command
-        for name in {*ARGS, "dp-retro"}:
+        for name in {d.name for d in (DIST / "skills").iterdir()} - {"dp-start-task"}:  # the coordinator's
             self.assertIn(f"`/{name}", text)
         self.assertTrue((DIST / re.search(r"`\.dpcli/(docs/\S+)`", text)[1]).is_file())
 

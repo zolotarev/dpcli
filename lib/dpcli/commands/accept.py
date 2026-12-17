@@ -283,7 +283,7 @@ def changed_tests(card, cwd, mod):
             return []  # not the task's work
         base = "HEAD"  # --no-copy: the work is the uncommitted changes
     diff = ("-c", "core.quotepath=off", "diff", "--no-renames", "--diff-filter=MDT", "-z")
-    stat = gitx.git(*diff, "--numstat", gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD", cwd=cwd).split("\0")
+    stat = gitx.git(*diff, "--numstat", "--ignore-space-at-eol", gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD", cwd=cwd).split("\0")
     old = {x[2] for x in (r.split("\t", 2) for r in stat) if len(x) == 3 and x[1] != "0"}  # added, removed, path
     own = gitx.git("-c", "core.quotepath=off", "log", "--first-parent", "--no-merges", "--no-renames", "--format=",
                    "--name-only", "-z", f"{base}..HEAD", cwd=cwd).split("\0") + gitx.git(*diff, "--name-only", "HEAD", cwd=cwd).split("\0")

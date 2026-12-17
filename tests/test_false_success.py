@@ -99,6 +99,13 @@ class FalseSuccess(unittest.TestCase):
         self.write(tc, "tests/t.sh", "grep -q good src.txt\ngrep -q more src.txt\n")
         self.assertNotIn("changed-tests", self.ok("accept", tid))
 
+    def test_line_ends_are_not_a_rewrite(self):
+        self.write(self.mc, "tests/nonl.sh", "true")  # no newline at the end of the file
+        tid, tc = self.task()
+        (tc / "tests/t.sh").write_bytes(b"grep -q good src.txt\r\n")
+        self.write(tc, "tests/nonl.sh", "true\ntrue\n")
+        self.assertNotIn("changed-tests", self.ok("accept", tid))
+
     def test_new_or_merged_in_tests_are_not_named(self):
         tid, tc = self.task()
         self.write(tc, "tests/new.sh")
