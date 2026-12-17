@@ -11,7 +11,7 @@ import sys
 import time
 
 from .. import VERSION, config, gitx
-from ..util import CLI, append_jsonl, lang_commit, now, read_json, short, write_json
+from ..util import CLI, DpError, append_jsonl, lang_commit, now, read_json, short, write_json
 from .contribute import outbox
 from .feedback import ledger, ledger_path
 
@@ -55,7 +55,9 @@ def changelog(dist, ref, lo, hi):
 
 
 def cmd_update(a):
-    if a.pin or a.unpin:
+    if a.pin is not None or a.unpin:
+        if a.pin is not None and not tag_num(a.pin):  # saved as is, it would freeze nothing
+            raise DpError(f"--pin {a.pin}: expected vN, e.g. v{VERSION}")
         write_json(pin_file(), {"pin": a.pin} if a.pin else {})
         print(f"dpcli pinned to {a.pin}" if a.pin else "dpcli unpinned")
         return

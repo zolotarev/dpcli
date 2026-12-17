@@ -1,0 +1,3 @@
+- `update --pin` refuses anything but `vN` (`--pin 70` reported success and froze nothing).
+- `accept`: `WARN changed-tests` ignores line-end changes, including a line added after a last line without a newline.
+- `dp-engineer`: tests the card's checks don't cover are run by hand, once, at the end.
