@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .. import config, gitx
 from ..journal import (FINAL, add_event, all_modules, by_default, check_area, guard_main, journal_commit, module_base,
-                       module_meta, task_cards, task_states)
+                       module_meta, task_cards, task_states, unmerged)
 from ..util import CLI, DpError, lang_commit, lang_text, now, pretty, read_json, read_jsonl, session_line
 from .feedback import keep_items
 
@@ -419,13 +419,16 @@ def cmd_deliver(a):
     target = gitx.copy_of(into)
     if not target:
         raise DpError(f"branch {into} is not checked out anywhere — a copy with it open is required")
-    st = task_states(home)
-    open_ = [t for t in list(task_cards(home)) if st.get(t, {}).get("status") not in FINAL]
+    st, cards = task_states(home), task_cards(home)
+    open_ = [t for t in cards if st.get(t, {}).get("status") not in FINAL]
+    left = [f"{t}: {n} commit(s) not merged: {CLI} merge {c['branch']}" for t, c in cards.items()
+            if (n := unmerged(c, st.get(t, {}), br))]
     from ..journal import open_questions
     oq = [q.get("id") for q in open_questions(home)]
-    if (open_ or oq) and not a.force:
+    if (open_ or oq or left) and not a.force:
         raise DpError("module not closed: " + "; ".join(x for x in (
-            f"tasks not accepted: {', '.join(open_)}" if open_ else "", f"unanswered questions: {', '.join(oq)}" if oq else "") if x)
+            f"tasks not accepted: {', '.join(open_)}" if open_ else "", f"unanswered questions: {', '.join(oq)}" if oq else "",
+            *left) if x)
             + " (--force to deliver as is)")
     mcopy = gitx.copy_of(br)
     tag = archive_tag(a.module)
