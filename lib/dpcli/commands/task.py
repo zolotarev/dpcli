@@ -241,6 +241,7 @@ def cmd_task_brief(a):
              (f"Copy: {cp}  branch: {br} (from {base})" if where.startswith("copy") else f"Work: {where}"),
              f"Do: {CLI} task show {tid}  · plan: {CLI} plan {mod} {sect}",
              bound,
+             *([f"Finished: commit → {CLI} task sync {tid} (fresh {base}: check what will be merged)"] if where.startswith("copy") else []),
              f"Done when: {CLI} accept {tid} --dry → PASS; report: {_report_path(tid)} → {CLI} report {tid}",
              f"Reply: one line «{tid} reported» | «{tid} blocked: <reason ≤15 words>» | «{tid} contract: <what to change>»"]
     print("\n".join(L))

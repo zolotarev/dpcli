@@ -3,7 +3,7 @@ import argparse
 import os
 
 from ..journal import (EVENT_KINDS, ID_RE, add_event, all_modules, by_default, ensure_module, find_task, module_home,
-                       open_questions, question_answers, resolve_target)
+                       open_questions, progress, question_answers, resolve_target)
 from ..util import CLI, DpError, age, append_jsonl, hm, locked, now, read_jsonl, short
 from .plan import DEFAULT_SECTION, plan_edit
 
@@ -13,7 +13,7 @@ def cmd_event(a):
     if task is None and a.kind != "note":
         raise DpError("for a module only note; for a task use ID")
     add_event(home, task, a.kind, by_default(a), note=a.note or "", commits=a.commit)
-    print(f"{task or mod}: {a.kind}")
+    print(f"{task or mod}: {a.kind}" + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
 
 
 def cmd_decide(a):
@@ -41,7 +41,7 @@ def cmd_decide(a):
             if a.answers:
                 d["answers"] = a.answers
         append_jsonl(home / "decisions.jsonl", d)
-    print(f"{a.module}: {d.get('id', 'decision')} recorded ({d['by']}){plan_note}")
+    print(f"{a.module}: {d.get('id', 'decision')} recorded ({d['by']}){plan_note}" + (f"\n{progress(a.module, home)}" if a.ask else ""))
 
 
 def mark(e):

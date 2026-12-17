@@ -76,6 +76,16 @@ class Feedback(unittest.TestCase):
         self.assertRegex(out, r"e2e 400/500")  # median/max seconds
         self.assertIn("frictions 4", out)
 
+    def test_stats_stages(self):
+        self.assertNotIn("review", self.p.ok("stats", "web").split("stages")[1].split("\n")[0])  # WB-1: reviewed, never checked
+        with (self.p.root / "docs/plan/web/events.jsonl").open("a", encoding="utf-8") as f:
+            for t, kind, kw in (("09:00", "started", {}), ("09:20", "reported", {}), ("09:24", "checked", {"durs": {"unit": 5}}),
+                                ("09:30", "reviewed", {"verdict": "accept"}), ("09:31", "accepted", {}),
+                                ("09:40", "accepted", {"reused": 1}), ("09:41", "merged", {})):
+                f.write(ev(f"2026-10-05T{t}:00", "WB-7", kind, **kw) + "\n")
+        self.assertIn("stages, min (median): work 20 · to check 4 · review 6 · merge 10 | checks reused 1/2",
+                      self.p.ok("stats", "web", "--since", "2026-10-04"))
+
 
 if __name__ == "__main__":
     unittest.main()

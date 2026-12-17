@@ -245,6 +245,18 @@ def state_label(s):
     return "accepted+merged" if {"accepted", "merged"} <= s.get("seen", set()) else s["status"]
 
 
+def progress(mod, home):
+    """One line about the whole module: the coordinator forwards it to the main session after every step."""
+    ev = task_states(home)
+    st = {t: s for t in task_cards(home) if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
+    left = {t: s for t, s in st.items() if "merged" not in s.get("seen", ())}
+    new = sum(s["status"] == "created" for s in left.values())
+    active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
+    qs = ", ".join(q["id"] for q in open_questions(home))
+    return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
+                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []))
+
+
 def addenda(home, tid):
     """Coordinator addenda to an already issued task: note events with addendum."""
     return [e for e in read_jsonl(home / "events.jsonl") if e.get("task") == tid and e.get("addendum")]

@@ -191,6 +191,7 @@ def cmd_stats(a):
         print(f"{mod}: tasks {len(tasks)} accepted {len(accepted)} | created→accepted "
               + (f"median {statistics.median(lead):.1f}h max {max(lead):.1f}h" if lead else "-")
               + f" | rework {rework} | frictions {nfr}")
+        print(stages(evs), end="")
         u = usage.get(mod) if a.tokens else None
         if u:
             roles = " · ".join(f"{r} {_m(u[r][0])} ({u[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in u)
@@ -201,6 +202,25 @@ def cmd_stats(a):
     if durs:
         print("checks, s (median/max): " + " · ".join(f"{n} {statistics.median(v):.0f}/{max(v):.0f}"
                                                       for n, v in sorted(durs.items(), key=lambda kv: -max(kv[1]))))
+
+
+def stages(evs):
+    """Where the time goes: the median of each stage over the tasks that have both its ends; checks taken ready."""
+    tasks, mins = {}, {}
+    for e in evs:
+        if e.get("task"):
+            tasks.setdefault(e["task"], {}).setdefault(e.get("ev"), []).append(e["t"])
+    for d in tasks.values():
+        done = min(d.get("checked", []) + d.get("accepted", []), default=None)
+        for name, t0, t1 in (("work", d.get("started"), d.get("reported")), ("to check", d.get("reported"), done and [done]),
+                             ("review", d.get("checked"), d.get("reviewed")),
+                             ("merge", d.get("accepted"), d.get("merged") and [max(d["merged"] + d.get("accepted", []))])):
+            if t0 and t1 and t1[0] >= t0[0]:
+                mins.setdefault(name, []).append(_hours(t0[0], t1[0]) * 60)
+    out = " · ".join(f"{k} {statistics.median(mins[k]):.0f}" for k in ("work", "to check", "review", "merge") if k in mins)
+    reused, ran = sum(e.get("reused", 0) for e in evs), sum(len(e.get("durs") or {}) for e in evs)
+    out = " | ".join(([f"stages, min (median): {out}"] if out else []) + ([f"checks reused {reused}/{reused + ran}"] if reused + ran else []))
+    return f"  {out}\n" if out else ""
 
 
 def claude_logs(root):  # every non-alphanumeric character of the path becomes "-" (as dp-retro cost.py)
