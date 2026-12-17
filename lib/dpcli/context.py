@@ -9,6 +9,12 @@ from pathlib import Path
 MAIN_MAX, COORDINATOR_MAX = 200_000, 150_000  # tokens; $DPCLI_CONTEXT_MAX overrides both
 TAIL = 1 << 21  # the last turn is near the end; logs grow to hundreds of MB
 LIVE = 600  # s: a caller's log is written up to its current call; an older one is a finished agent's
+# a dpcli agent's first message is its brief: "<ID> <type>: …", "Review <ID>: …", "Module <m>: …" (or older Russian ones)
+BRIEF = re.compile(r"\s*(?:(Review|Ревью) )?([A-Z]{2,4}-[A-Z]?\d+[a-z]?)\b|\s*(?:Module|Модуль) (\S+?):")
+
+
+def tokens(usage):  # one turn's context, cached or not
+    return sum(usage.get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
 
 
 def limit(default):
@@ -28,7 +34,7 @@ def last_turn(path, subagent=False):
             continue
         u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" and (subagent or not r.get("isSidechain")) else None
         if u:
-            return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+            return tokens(u)
     return 0
 
 
@@ -55,7 +61,7 @@ def coordinator(mod):
         for t, p in sorted(logs, reverse=True):
             if time.time() - t > LIVE:
                 break
-            if re.match(rf"\s*(?:Module|Модуль) {re.escape(mod)}:", first_message(p)):
+            if (BRIEF.match(first_message(p)) or [None] * 4)[3] == mod:
                 return last_turn(p, subagent=True)
     except (OSError, TypeError, AttributeError):
         pass  # a hint only
