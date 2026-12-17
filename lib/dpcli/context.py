@@ -1,0 +1,61 @@
+"""Context size of a Claude Code session or subagent from its log: every turn re-reads the whole context, so a long one
+pays for a fresh start within about ten turns."""
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+MAIN_MAX, COORDINATOR_MAX = 200_000, 150_000  # tokens; $DPCLI_CONTEXT_MAX overrides both
+TAIL = 1 << 21  # the last turn is near the end; logs grow to hundreds of MB
+LIVE = 600  # s: a caller's log is written up to its current call; an older one is a finished agent's
+
+
+def limit(default):
+    return int(os.environ.get("DPCLI_CONTEXT_MAX") or default)
+
+
+def last_turn(path, subagent=False):
+    """Context tokens of the last turn (0 — unknown); in a main session's log subagent turns are skipped."""
+    with open(path, "rb") as f:
+        f.seek(max(0, os.path.getsize(path) - TAIL))
+        lines = f.read().decode(errors="replace").splitlines()
+    for ln in reversed(lines):
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" and (subagent or not r.get("isSidechain")) else None
+        if u:
+            return u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+    return 0
+
+
+def first_message(path):
+    with open(path, errors="replace") as f:
+        for ln in f:
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if r.get("type") == "user":
+                c = (r.get("message") or {}).get("content")
+                return c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
+    return ""
+
+
+def coordinator(mod):
+    """Context tokens of the module's coordinator running in this Claude Code session; 0 — none, or the log is unreadable."""
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+    if not re.fullmatch(r"[\w-]+", sid):
+        return 0
+    try:
+        logs = [(p.stat().st_mtime, p) for p in (Path.home() / ".claude" / "projects").glob(f"*/{sid}/subagents/*.jsonl")]
+        for t, p in sorted(logs, reverse=True):
+            if time.time() - t > LIVE:
+                break
+            if re.match(rf"\s*(?:Module|Модуль) {re.escape(mod)}:", first_message(p)):
+                return last_turn(p, subagent=True)
+    except (OSError, TypeError, AttributeError):
+        pass  # a hint only
+    return 0

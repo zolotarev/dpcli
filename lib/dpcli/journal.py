@@ -257,6 +257,11 @@ def state_label(s):
     return "accepted+merged" if {"accepted", "merged"} <= s.get("seen", set()) else s["status"]
 
 
+def running(home):
+    """IDs of started tasks that are neither merged nor cancelled."""
+    return [t for t, s in task_states(home).items() if s["status"] not in ("created", "cancelled") and "merged" not in s["seen"]]
+
+
 def progress(mod, home):
     """One line about the whole module: the coordinator forwards it to the main session after every step."""
     ev = task_states(home)

@@ -170,6 +170,8 @@ roles:
 
 **Models.** Agents run the main session's model (`model: inherit`), mechanical work — haiku: a weaker model gave visibly simpler features and UI than the same model working alone. Another model — an own agent in `.dpcli-local/agents/`.
 
+**Long contexts.** Every turn re-reads the whole context, so long sessions are asked to make way for fresh ones; the state is in the journal. The main session — at 200k tokens (`UserPromptSubmit` hook, its own log); a coordinator — at 150k, after `event <ID> merged` (its subagent log of the current Claude Code session; no log — no hint). `DPCLI_CONTEXT_MAX` sets both.
+
 ## Message protocol
 
 Agents do not retell the journal; they pass IDs and a command, details are read with commands.
