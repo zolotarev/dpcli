@@ -58,7 +58,7 @@ The installer adds dpcli as the git submodule `.dpcli`, asks which language agen
 > Read .claude/dpcli-workflow.md and plan module "billing" from docs/plan/billing.md
 ```
 
-While agents work, type `/dp-status`, `/dp-questions`, `/dp-digest` or `/dp-deliver <module>`.
+While agents work, type `/dp-status`, `/dp-questions`, `/dp-digest` or `/dp-deliver <module>`; `/dp-help` lists them all.
 
 Requirements: git, Python ≥ 3.10. No other dependencies.
 
