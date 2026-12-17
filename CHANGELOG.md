@@ -1,5 +1,8 @@
 # Changelog
 
+## 74
+- Slash commands for the user: `/dp-status`, `/dp-questions`, `/dp-digest`, `/dp-deliver <module>`. They run the dpcli command and retell or continue it; agents never see them (`disable-model-invocation`), so they cost no context.
+
 ## 73
 - deliver: refuses (also `--dry`; `--force` overrides) while an accepted task's branch has commits missing from the module branch — it used to succeed without that work; `status` keeps such a task listed with the merge command. A squash is vouched for by the `merged` event.
 - merge: warns when the task was never accepted, or has commits after its review (without one — after the last `accept` with all checks passed, which now stores `head` in its event).
