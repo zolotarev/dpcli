@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -118,9 +119,14 @@ def judge(exp, code, out):
     return bool(ok), "; ".join(vals) or f"exit {code}"
 
 
+# a pager waits for a key, progress bars flood the log
+QUIET_ENV = {"PAGER": "cat", "GIT_PAGER": "cat", "MANPAGER": "cat", "PIP_PROGRESS_BAR": "off", "TQDM_DISABLE": "1",
+             "npm_config_progress": "false"}
+
+
 def check_env(tid):
-    """Check environment: DPCLI_TASK + checks.env ({tmpdir} is a fresh temp dir per check)."""
-    env = dict(os.environ, DPCLI_TASK=tid)
+    """Check environment: QUIET_ENV, DPCLI_TASK, over them checks.env ({tmpdir} is a fresh temp dir per check)."""
+    env = {**os.environ, **QUIET_ENV, "DPCLI_TASK": tid}
     tmp = None
     for k, v in (config.get("checks.env") or {}).items():
         v = str(v)
@@ -451,12 +457,15 @@ def code_tree(cwd, mod):
     return hashlib.sha1("\0".join(code).encode()).hexdigest() if files[0] else ""
 
 
-def reusable(cwd, mod, stores):
-    """{check name: stored result} that passed on this code; {} when the copy has uncommitted work."""
+def clean_tree(cwd, mod):
+    """code_tree, or "" when the copy has uncommitted work: a result on it belongs to no commit."""
     skip = [f"{config.plan_dir()}/{mod}/", str(config.get("checks.log_dir") or "build/dpcli")]
-    if any(not path_in(f, skip) for _xy, f in gitx.status_entries(cwd, "--untracked-files=all")):
-        return {}
-    tree = code_tree(cwd, mod)
+    dirty = any(not path_in(f, skip) for _xy, f in gitx.status_entries(cwd, "--untracked-files=all"))
+    return "" if dirty else code_tree(cwd, mod)
+
+
+def reusable(tree, stores):
+    """{check name: stored result} that passed on this code (clean_tree)."""
     out = {}
     for s in stores:
         for n, v in (read_json(s) or {}).items():
@@ -465,26 +474,54 @@ def reusable(cwd, mod, stores):
     return out
 
 
-def expected_seconds(logdir, home, tid, checks, jobs, base=False):
-    """Duration of the same checks last time (results.json of this copy, else the journal's `durs`): sum, or the
-    longest one when run in parallel; runs on the base (`proves`, with base — any) go one by one on top."""
-    store = read_json(logdir / "results.json") or {}
+def last_durations(logdir, home, tid):
+    """{check: seconds last time}: results.json of this copy, else the journal's `durs`."""
     last = {}
     for e in read_jsonl(home / "events.jsonl"):
         if e.get("task") == tid and isinstance(e.get("durs"), dict):
             last.update(e["durs"])
-    durs = [float((store.get(c.get("name")) or {}).get("dur") or last.get(c.get("name")) or 0) for c in checks]
+    return last | {n: v["dur"] for n, v in (read_json(logdir / "results.json") or {}).items() if v.get("dur") is not None}
+
+
+def expected_seconds(last, checks, jobs, base=False):
+    """Duration of the same checks last time: sum, or the longest one when run in parallel; runs on the base
+    (`proves`, with base — any) go one by one on top."""
+    durs = [float(last.get(c.get("name")) or 0) for c in checks]
     again = sum(d for d, c in zip(durs, checks) if base or c.get("proves"))
     return (max(durs, default=0) if jobs > 1 else sum(durs)) + again
+
+
+def run_checks(checks, last, jobs, stop, cwd, logdir, tid):
+    """(results, names not run): the quickest last time first, those without history after them in the card's order;
+    stop — after a FAIL no more are started, the ones running finish."""
+    failed = threading.Event()
+
+    def one(ic):
+        i, c = ic
+        if stop and failed.is_set():
+            return None
+        nm = c.get("name", f"check{i}")
+        print(f"… {nm}", file=sys.stderr, flush=True)  # progress to stderr, result table to stdout
+        r = run_check(c, cwd, logdir, i, tid)
+        if not r[1]:
+            failed.set()
+        print(f"{'PASS' if r[1] else 'FAIL'} {nm} {r[4]:.0f} s", file=sys.stderr, flush=True)
+        return r
+    order = sorted(enumerate(checks, 1), key=lambda ic: last.get(ic[1].get("name"), float("inf")))
+    with cf.ThreadPoolExecutor(max_workers=max(1, jobs)) as ex:
+        res = list(ex.map(one, order))
+    return [r for r in res if r], [c.get("name", f"check{i}") for (i, c), r in zip(order, res) if not r]
 
 
 def cmd_accept(a):
     mod, home = find_task(a.id)
     card = read_json(home / "tasks" / f"{a.id}.json")
     card["accept"] = all_checks(card)
+    allnames = [c.get("name") for c in card["accept"]]
+    wrong = [n for n in a.only or [] if n not in allnames]
     checks = [c for c in card["accept"] if not a.only or c.get("name") in a.only]
-    if not checks:
-        raise DpError(f"{a.id}: no checks in card" + (f" named {a.only}" if a.only else ""))
+    if wrong or not checks:
+        raise DpError(f"{a.id}: no checks {', '.join(wrong)}; the card has: {', '.join(map(str, allnames)) or 'none'}")
     cwd = a.cwd
     if not cwd:
         cp = Path(os.path.expanduser(card.get("copy", ""))) if card.get("copy") else None
@@ -498,23 +535,19 @@ def cmd_accept(a):
     logdir.mkdir(parents=True, exist_ok=True)
     if a.bg:
         return accept_bg(a, cwd, logdir)
-    est = expected_seconds(logdir, home, a.id, checks, a.jobs, a.baseline)
+    last = last_durations(logdir, home, a.id)
+    est = expected_seconds(last, checks, a.jobs, a.baseline)
     limit = int(config.get("checks.bg_after", 100) or 0)
     if not a.fg and limit and est > limit:  # a foreground run this long hits the agent's tool timeout
         print(f"{a.id}: last run took ~{est:.0f} s > {limit} s — running in the background ({CLI} accept … --fg to wait here)")
         return accept_bg(a, cwd, logdir)
     stores = [logdir / "results.json", config.repo_path(config.get("checks.log_dir", "build/dpcli"), root=cwd) / a.id / "results.json"]
-    old = {} if a.fresh else reusable(cwd, mod, stores)
+    clean = clean_tree(cwd, mod)  # before the checks: they may write files
+    old = {} if a.fresh or not clean else reusable(clean, stores)
     reused = [c for c in checks if (old.get(c.get("name")) or {}).get("key") == check_key(c)]
     checks = [c for c in checks if c not in reused]
-    with cf.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as ex:
-        def one(ic):
-            nm = ic[1].get("name", f"check{ic[0]}")
-            print(f"… {nm}", file=sys.stderr, flush=True)  # progress to stderr, result table to stdout
-            r = run_check(ic[1], cwd, logdir, ic[0], a.id)
-            print(f"{'PASS' if r[1] else 'FAIL'} {nm} {r[4]:.0f} s", file=sys.stderr, flush=True)
-            return r
-        res = list(ex.map(one, enumerate(checks, 1)))
+    # --baseline tells old failures from new ones: an old one must not hide the rest
+    res, not_run = run_checks(checks, last, a.jobs, not (a.all or a.baseline), cwd, logdir, a.id)
     defs = {c.get("name", f"check{i}"): c for i, c in enumerate(checks, 1)}
     keys = {n: check_key(c) for n, c in defs.items()}
     defs.update((c["name"], c) for c in reused)
@@ -531,6 +564,8 @@ def cmd_accept(a):
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))
         if not ok and log:
             print(fail_tail(log), end="")
+    if not_run:
+        print(f"NOT RUN {len(not_run)}: {', '.join(not_run)} (stopped at the first FAIL; --all runs every check)")
     print(f"{row(sc_ok)} {'scope':<{w}} {sc_val}")
     if cx:
         print(f"{row(cx[0])} {'complexity':<{w}} {cx[1]}")
@@ -545,7 +580,7 @@ def cmd_accept(a):
     if stash:  # refs/stash is shared by all worktrees: a pop in one copy takes another task's changes
         print(f"warning: git stash has {len(stash)} entr{'y' if len(stash) == 1 else 'ies'} shared by all copies — "
               f"commit instead of stashing; check `git stash list` before any pop", file=sys.stderr)
-    print(f"{a.id}: {npass}/{len(res)}{''.join(f' + FAIL {n}' for n in failed)} in {rel(cwd)}"
+    print(f"{a.id}: {npass}/{len(res) + len(not_run)}{''.join(f' + FAIL {n}' for n in failed)} in {rel(cwd)}"
           + ("" if allok else "; logs " + rel(logdir))
           + baseline_hint(a, npass < len(res)))
     # summary over all card checks: latest result of each (for the copy's current HEAD)
@@ -557,17 +592,21 @@ def cmd_accept(a):
         if name in reused_names:  # reused: its record, possibly from the task copy's store
             store[name] = old[name]
             continue
-        store[name] = {"ok": ok, "val": val, "t": now(), "head": head, "tree": tree, "key": keys.get(name), "dur": round(dur)}
+        store[name] = {"ok": ok, "val": val, "t": now(), "head": head, "tree": clean, "key": keys.get(name), "dur": round(dur)}
+    for name in not_run:  # an older result, maybe of other uncommitted work: only its duration is of use
+        if name in store:
+            store[name].update(head=None, tree=None)
     write_json(resf, store)
-    allnames = [c.get("name") for c in card["accept"]]
     cur = {n: store[n] for n in allnames if n in store and (store[n].get("tree") or store[n].get("head")) in (tree, head)}
     n_ok = sum(1 for v in cur.values() if v["ok"])
-    if a.only or len(cur) < len(allnames):
+    if a.only or len(cur) + len(not_run) < len(allnames):
         gaps = [f"{n}={'FAIL' if n in cur else ('stale' if n in store else 'not run')}"
                 for n in allnames if n not in cur or not cur[n]["ok"]]
         print(f"Card total ({head}): {n_ok}/{len(allnames)} PASS" + (f"; missing: {', '.join(gaps)}" if gaps else ""))
     if not a.dry:
         summ = "; ".join(f"{n}={'ok' if cur[n]['ok'] else 'FAIL'}:{short(cur[n]['val'], 30)}" for n in cur)
+        if not_run:
+            summ += f"; not run: {', '.join(not_run)}"
         if sc_ok is not True:
             summ += f"; scope={row(sc_ok)}:{short(sc_val.removeprefix('skipped: '), 60)}"
         if cx and cx[0] is not True:
@@ -596,8 +635,9 @@ def register(sp):
     q.add_argument("-j", "--jobs", type=int, default=1); q.add_argument("--commit", action="append")
     q.add_argument("--dry", action="store_true", help="do not write the event")
     q.add_argument("--fresh", action="store_true", help="run every check, even one that passed on this tree")
+    q.add_argument("--all", action="store_true", help="don't stop at the first FAIL (default: quickest checks first, stop at a FAIL)")
     q.add_argument("--baseline", action="store_true",
-                   help="run the failed checks on the code before the task too: which failures are old (the verdict stays)")
+                   help="run the failed checks on the code before the task too: which failures are old (the verdict stays); implies --all")
     q.add_argument("--no-accept", dest="no_accept", action="store_true", help="record checked even if all PASS")
     q.add_argument("--no-review", dest="no_review", action="store_true",
                    help="types with dpcli_review: accepted without review (default: PASS -> checked, awaits reviewer)")

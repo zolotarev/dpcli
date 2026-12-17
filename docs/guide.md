@@ -144,7 +144,7 @@ It also checks the PRs and issues this project sent with `contribute`: merged �
 - `copies_dir`, `module_copy`, `task_copy` — where working copies are created (substitutions `{project}`, `{module}`, `{task}`, `{copies}`);
 - `worktree` — preparing new copies (project-specific things go here: `copy` carries over ignored directories such as generator caches, `setup` is any preparation command) (see "Working copies"): `hooks` (`true`), `link` (`[node_modules]`), `copy` (`[.env, .env.*]`), `setup` (command), `setup_timeout` (1800 s);
 - `plan_dir` (`docs/plan`), `contracts_dir` (`docs/contracts`), `docs_dir` (`docs`);
-- `checks.env`, `checks.tests` (command template for `{tests: …}` checks, `{filter}`), `checks.log_dir` (`build/dpcli`);
+- `checks.env` (over dpcli's own `PAGER=cat`, `GIT_PAGER=cat`, `MANPAGER=cat`, `PIP_PROGRESS_BAR=off`, `TQDM_DISABLE=1`, `npm_config_progress=false`), `checks.tests` (command template for `{tests: …}` checks, `{filter}`), `checks.log_dir` (`build/dpcli`);
 - `artifacts_dir`, `reserved_codes`, `gc.ignore_dirs`, `gc.ignore_globs`;
 - `sem` (`enabled: false` by default, `model`, `url`, `cache_dir`, `globs`), `jobs` (`dir`, `tmux_session`, `cpu_slots`), `locks`;
 - `agents_dir` (`.dpcli/agents`), `workflow` (`.claude/dpcli-workflow.md`);
@@ -299,12 +299,12 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 ### Acceptance, report, review
 
 ```
-.dpcli/dpcli accept <ID> [--only NAME] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
+.dpcli/dpcli accept <ID> [--only NAME] [--all] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
 .dpcli/dpcli report <ID> [file|-]  |  report <ID> --show [--full]  |  report --template [ID]
 .dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review <ID> --resolve <n> "<task ID | commit | why not>"  |  review --template
 ```
 
-`accept` prints a `PASS/FAIL name value` table, with the first error lines (numbered as in the log), the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
+`accept` prints a `PASS/FAIL name value` table, with the first error lines (numbered as in the log), the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). The quickest checks go first (by the last run; without history — after them, in the card's order), so checks must not depend on each other. At the first FAIL no more are started (with `-j` the running ones finish): `NOT RUN 2: …` names them, they never count as passed; `--all` runs every check, `--baseline` implies it. `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
 
 The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP` (also written into the event note). The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
 
