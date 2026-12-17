@@ -27,4 +27,6 @@ flowchart LR
 |---|---|---|
 | shared test database and ports between parallel copies | 15 | project matter; dpcli can offer per-task slots (`{slot}`, `{port}` in `checks.env`); decide by the stage times in `stats` |
 
+Experiment: the "General rules" line about `ast-grep outline` (file structure instead of whole files: 4–14% of their size; `cat`/`sed` were 52% of subagents' Bash output in measured logs). Compare `stats --tokens` per task before and after; no visible gain — delete the line.
+
 Order follows the ledgers of projects using dpcli: `feedback` issues and their `+1`s. A fix is confirmed when the same friction stops coming back (`⚠ after fix`).
