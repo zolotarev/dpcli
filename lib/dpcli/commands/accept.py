@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import agents, config, copies, gitx, reexec
 from ..journal import add_event, by_default, expect_arg, find_task, progress
-from ..util import CLI, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
+from ..util import CLI, TIMED_OUT, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
 from .jobs import job_start, qualify, tmux_args, tmux_opts
 
 
@@ -150,25 +150,32 @@ def run_check(c, cwd, logdir, idx, tid):
         safe = safe.encode()[:100].decode(errors="ignore") + "-" + hashlib.sha1(name.encode()).hexdigest()[:10]
     log = logdir / f"{safe}.log"  # by name: --only or a re-created check must not leave stale logs under other numbers
     t0 = time.time()
-    code, so, se = run_bash(cmd, c.get("timeout", 900), cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
-    out = so + ("\n" + se if se else "")
+    code, out = run_bash(cmd, c.get("timeout", 900), cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
     dur = time.time() - t0
     log.write_text(f"$ cd {wd}\n$ {cmd}\n[exit {code}, {dur:.0f} s]\n\n{out}")
-    ok, val = judge(exp, code, out) if code != 124 else (False, "timeout")
+    ok, val = judge(exp, code, out) if code != 124 else (False, "exit 124")
+    if code == 124 and TIMED_OUT in out[-60:]:  # else the command's own 124, e.g. lock --timeout
+        val = f"timeout {c.get('timeout', 900)} s (--check-timeout)"
     if not ok and "exit" in val and len(val) < 12:
         tail = [x for x in out.strip().splitlines() if x.strip()][-1:] or [""]
         val += " · " + short(tail[0], 60)
     return name, ok, val, str(log), dur
 
 
+ERR_LINE = re.compile(r"(?<!\b0 )(?:error|fail|exception|traceback)", re.I)
+
+
 def fail_tail(log, n=15):
-    """The last lines of a failed check's output, indented: the reason without a second command."""
-    out = Path(log).read_text(errors="replace").partition("\n\n")[2]  # after the header: cwd, command, exit code
-    lines = [x.rstrip() for x in out.splitlines() if x.strip()]
-    if len(lines) < 2:  # a single line is already in the result
+    """Why a check failed: the last lines of its output, indented, and the first 3 error lines above them with their
+    numbers in the log (the first error is often near the start)."""
+    lines = [x.rstrip("\r").rsplit("\r", 1)[-1].rstrip() for x in Path(log).read_text(errors="replace").split("\n")]
+    start = next((i for i, x in enumerate(lines) if x.startswith("[exit ")), 0) + 1  # after the header
+    body = [(i, x) for i, x in enumerate(lines[start:], start + 1) if x.strip()]
+    if len(body) < 2:  # a single line is already in the result
         return ""
-    head = [f"… last {n} of {len(lines)} lines"] if len(lines) > n else []
-    return "".join(f"    {short(x, 200)}\n" for x in head + lines[-n:])
+    head = [f"{i}: {x}" for i, x in body[:-n] if ERR_LINE.search(x)][:3]
+    head += [f"… last {n} of {len(body)} lines"] if len(body) > n else []
+    return "".join(f"    {short(x, 200)}\n" for x in head + [x for _, x in body[-n:]])
 
 
 _NOTE = re.compile(r"\s+(?:—|–|-|\(|:)(?:\s|$)")
