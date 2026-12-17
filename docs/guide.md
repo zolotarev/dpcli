@@ -256,11 +256,11 @@ Task ID: `<CODE>-[stage]<n>[letter]` (`PY-7`, `PY-7a`, `PY-P8`); CODE is the mod
 ```
 .dpcli/dpcli task new <module> [ID] --type T --title "…" --goal "…" [--plan-ref "§1"] \
     [--stage P] [--copy C] [--branch B] [--contract NAME@VERSION] [--scope PATH] [--dont-touch PATH] \
-    [--test FILTER] [--check NAME CMD EXPECT] [--from card.json|-] [--no-copy] [--force]
+    [--test FILTER] [--check NAME CMD EXPECT] [--proves NAME] [--from card.json|-] [--no-copy] [--force]
 .dpcli/dpcli task show <ID> [--json] [--full] [--diff]
 .dpcli/dpcli task brief <ID> [--review]   # ready-made message for the executor (reviewer) — send as is
 .dpcli/dpcli agents                       # agent registry: name, role, review, source (dpcli|project|config), model
-.dpcli/dpcli task set <ID> field=value field+=item field-=item [--check NAME CMD EXPECT] [--test F] [--drop-check NAME] [--contract NAME@VERSION]
+.dpcli/dpcli task set <ID> field=value field+=item field-=item [--check NAME CMD EXPECT] [--proves NAME] [--test F] [--drop-check NAME] [--contract NAME@VERSION]
 .dpcli/dpcli task note <ID> "rule or note"   # addendum to an issued task (visible in task show and inbox <ID>)
 .dpcli/dpcli task sync <ID> [--message M] [--trailer T]   # merge the module branch into the task branch in its copy
 ```
@@ -297,7 +297,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 ### Acceptance, report, review
 
 ```
-.dpcli/dpcli accept <ID> [--only NAME] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
+.dpcli/dpcli accept <ID> [--only NAME] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
 .dpcli/dpcli report <ID> [file|-]  |  report <ID> --show [--full]  |  report --template [ID]
 .dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review --template
 ```
@@ -307,6 +307,10 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP` (also written into the event note). The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
 
 `WARN changed-tests` lists test files (`test`/`spec` as a word in the path) that existed on the base and in which the task removed or rewrote lines (deleted and renamed files too): a check may pass because of it. Tests that only grew are not listed. Accept still passes; the files go into the event note.
+
+Checks on the code before the task run in a temporary copy of the base, set up like a task copy (`worktree.*`) and removed afterwards; results are kept for the same base, check and tests (`--fresh` re-runs). A copy that cannot be set up gives `SKIP` with the reason.
+- `accept <ID> --baseline` runs the failed checks there and compares the error lines: `new: passes on the base`, `not new: the base fails with the same errors`, or how many error lines are new. The verdict stays FAIL: whether an old failure matters is the coordinator's decision.
+- `task new … --proves NAME` (or `task set`) marks a check whose tests must fail without the change. When it passes, `accept` also runs it on the base with the task's test files: passing there too gives `WARN proves`, the tests prove nothing. Costs one more run of that check; meant for fixes and new behaviour, not refactoring.
 
 The `complexity` row: cognitive complexity (close to Sonar's: branches, loops, `catch`, ternaries, runs of `&&`/`||`, more when nested) of the functions the task added or made more complex, in JavaScript, TypeScript, Python, Go, Rust and Java. Over `checks.complexity` (default 25; 0 — off) is FAIL; old complex code that did not get worse, moved or not, passes. A comment `complexity: <why>` right above the function turns FAIL into `WARN`, with the reason in the output and the event note. Nested functions are scored separately. Parsed by `ast-grep` (`install.sh --tools`); without it — `SKIP`. Files marked `@generated` or `do not edit` in the first 500 bytes are ignored.
 

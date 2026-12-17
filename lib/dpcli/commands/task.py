@@ -68,6 +68,7 @@ def cmd_task_new(a):
     for name, cmd, exp in a.check or []:
         card["accept"].append({"name": name, "cmd": cmd, "expect": expect_arg(exp)})
     set_timeouts(card, a.check_timeout)
+    set_proves(card, a.proves)
     types = agents.executor_types()
     if not card["type"]:
         raise DpError(f"--type required ({'|'.join(types) or 'no agents with dpcli_role: executor'})")
@@ -151,6 +152,16 @@ def set_timeouts(card, pairs):
         c["timeout"] = int(sec)
         out.append(name)
     return out
+
+
+def set_proves(card, names):
+    """--proves NAME: accept also runs the check with the task's tests on the old code, where it must fail. -> names."""
+    for name in names or []:
+        c = next((c for c in card.get("accept") or [] if c.get("name") == name), None)
+        if c is None:
+            raise DpError(f"--proves {name}: no such check")
+        c["proves"] = True
+    return names or []
 
 
 def validate_checks(checks):
@@ -248,10 +259,11 @@ def cmd_task_brief(a):
 
 
 def fmt_check(c):
+    note = "; its tests must fail without the change" if c.get("proves") else ""
     if c.get("tests"):
-        return f"{c['name']}: tests «{c['tests']}» (checks.tests) → 0 failed"
+        return f"{c['name']}: tests «{c['tests']}» (checks.tests) → 0 failed{note}"
     exp = c.get("expect", "exit=0")
-    return f"{c['name']}: `{c.get('cmd', '')}` → {json.dumps(exp, ensure_ascii=False) if isinstance(exp, dict) else exp}"
+    return f"{c['name']}: `{c.get('cmd', '')}` → {json.dumps(exp, ensure_ascii=False) if isinstance(exp, dict) else exp}{note}"
 
 
 def _set_value(raw):
@@ -322,6 +334,7 @@ def cmd_task_set(a):
         acc[:] = [c for c in acc if c.get("name") != f] + [{"name": f, "tests": f}]
         changed.append(f"accept:{f}")
     changed += [f"timeout:{n}" for n in set_timeouts(card, a.check_timeout)]
+    changed += [f"accept:{n}" for n in set_proves(card, a.proves)]
     validate_checks(card.get("accept"))
     if {"scope", "dont_touch"} & set(changed):
         check_bounds(card)
@@ -460,6 +473,7 @@ def register(sp):
                    help="EXPECT: exit=N | re:<regex> | !re:<regex> | num:<regex with group> <op>N | tests")
     q.add_argument("--check-timeout", dest="check_timeout", action="append", nargs=2, metavar=("NAME", "SEC"),
                    help="timeout of a check, s (default 900)")
+    q.add_argument("--proves", action="append", metavar="NAME", help="check whose tests must fail on the old code (one more run in accept)")
     q.add_argument("--no-copy", dest="no_copy", action="store_true",
                    help="do not create the task copy and branch (default: git worktree add -b <branch> <copy> <base>)")
     q.add_argument("--force", action="store_true"); q.add_argument("--by")
@@ -480,6 +494,7 @@ def register(sp):
     q.add_argument("--check", action="append", nargs=3, metavar=("NAME", "CMD", "EXPECT"), help="add/replace a check")
     q.add_argument("--check-timeout", dest="check_timeout", action="append", nargs=2, metavar=("NAME", "SEC"),
                    help="timeout of a check, s")
+    q.add_argument("--proves", action="append", metavar="NAME", help="check whose tests must fail on the old code")
     q.add_argument("--test", action="append", metavar="FILTER", help="add/replace a tests check (checks.tests)")
     q.add_argument("--drop-check", dest="drop_check", action="append", metavar="NAME", help="remove a check")
     q.add_argument("--contract", action="append", metavar="NAME@VERSION", help="bump a contract version (or add it)")

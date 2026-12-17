@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .. import agents, complexity, config, copies, gitx, reexec
+from .. import agents, baseline, complexity, config, copies, gitx, reexec
 from ..journal import add_event, by_default, expect_arg, find_task, progress
 from ..util import CLI, TIMED_OUT, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
 from .jobs import job_start, qualify, tmux_args, tmux_opts
@@ -347,6 +347,60 @@ def changed_tests(card, cwd, mod):
     return sorted(f for f in old & {x.strip("\n") for x in own} if TEST_PATH.search(f))
 
 
+def on_base(a, card, by_name, cwd, mod, res, logdir):
+    """Rows [(state, label, text)] from runs on the code before the task: `--baseline` — is a failure older than the task;
+    a check marked `proves` that passed — does it fail with the task's tests but without its change. Results are kept in
+    baseline.json for the same base, check and tests."""
+    jobs = [("baseline", n, log) for n, ok, _, log, _ in res if a.baseline and not ok and log]
+    jobs += [("proves", n, log) for n, ok, _, log, _ in res if ok and by_name[n].get("proves")]
+    work = task_files(card, cwd, mod) if jobs else None
+    if not work or not work[0]:  # merged or another branch: there is no "before"
+        return [("SKIP", k, f"{n}: no changes of the task in {rel(cwd)}") for k, n, _ in jobs if k == "baseline"]
+    files, rev = work
+    tests = [f for f in files if TEST_PATH.search(f)]
+    body = {f: (Path(cwd) / f).read_bytes() if (Path(cwd) / f).is_file() else b"" for f in tests}
+    stamp = {"baseline": "", "proves": hashlib.sha1(b"".join(f.encode() + b"\0" + body[f] for f in sorted(tests))).hexdigest()}
+    path = logdir / "baseline.json"
+    store = read_json(path) or {}
+    key = lambda kind, n: [gitx.git("rev-parse", rev, cwd=cwd), check_key(by_name[n]), stamp[kind]]
+    todo = [(k, n) for k, n, _ in jobs if a.fresh or (store.get(f"{k}:{n}") or {}).get("key") != key(k, n)]
+    if todo:
+        try:
+            with baseline.base_copy(config.task_copy(mod, a.id), key(*todo[0])[0]) as copy:
+                for kind, n in todo:  # baseline first: proves puts the task's tests over the copy
+                    if kind == "proves":
+                        baseline.overlay(tests, cwd, copy)
+                    print(f"… {n} on the base", file=sys.stderr, flush=True)
+                    (logdir / kind).mkdir(exist_ok=True)
+                    _, ok, val, log, _ = run_check(baseline.moved(by_name[n], cwd, copy), copy, logdir / kind, 0, a.id)
+                    store[f"{kind}:{n}"] = {"key": key(kind, n), "ok": ok, "val": val, "log": log, "tests": len(tests)}
+        except DpError as e:
+            return [("SKIP", k, f"{n}: {e}") for k, n, _ in jobs]
+        write_json(path, store)
+    return [base_row(k, n, log, store[f"{k}:{n}"]) for k, n, log in jobs]
+
+
+def print_on_base(rows, w):
+    """Prints the rows of on_base -> their part of the event note."""
+    for state, label, text in rows:
+        print(f"{state} {label:<{w}} {text}")
+    return "".join(f"; {label}={state}:{short(text, 60)}" for state, label, text in rows if state != "PASS")
+
+
+def baseline_hint(a, failed):
+    return f"; failing before the task? {CLI} accept {a.id} --baseline" if failed and not a.baseline else ""
+
+
+def base_row(kind, name, log, r):
+    if kind == "baseline":
+        return "BASE", kind, f"{name}: {baseline.verdict(r['ok'], r['val'], log, r['log'], ERR_LINE)[1]}  [{rel(r['log'])}]"
+    if r["ok"]:
+        return "WARN", kind, f"{name}: passes without the change too: the tests prove nothing, make one fail on the old code"
+    if r["val"].startswith("timeout"):
+        return "SKIP", kind, f"{name}: {r['val']} on the base"
+    return "PASS", kind, f"{name}: fails without the change ({r['val']})" + ("" if r["tests"] else "; the task changed no test files")
+
+
 def accept_bg(a, cwd, logdir):
     """Background run (long checks) via job; the job re-runs accept itself and writes the event."""
     skip = {"--bg", "--fg"}
@@ -398,16 +452,17 @@ def reusable(cwd, mod, stores):
     return out
 
 
-def expected_seconds(logdir, home, tid, checks, jobs):
+def expected_seconds(logdir, home, tid, checks, jobs, base=False):
     """Duration of the same checks last time (results.json of this copy, else the journal's `durs`): sum, or the
-    longest one when run in parallel."""
+    longest one when run in parallel; runs on the base (`proves`, with base — any) go one by one on top."""
     store = read_json(logdir / "results.json") or {}
     last = {}
     for e in read_jsonl(home / "events.jsonl"):
         if e.get("task") == tid and isinstance(e.get("durs"), dict):
             last.update(e["durs"])
     durs = [float((store.get(c.get("name")) or {}).get("dur") or last.get(c.get("name")) or 0) for c in checks]
-    return (max(durs, default=0) if jobs > 1 else sum(durs))
+    again = sum(d for d, c in zip(durs, checks) if base or c.get("proves"))
+    return (max(durs, default=0) if jobs > 1 else sum(durs)) + again
 
 
 def cmd_accept(a):
@@ -429,7 +484,7 @@ def cmd_accept(a):
     logdir.mkdir(parents=True, exist_ok=True)
     if a.bg:
         return accept_bg(a, cwd, logdir)
-    est = expected_seconds(logdir, home, a.id, checks, a.jobs)
+    est = expected_seconds(logdir, home, a.id, checks, a.jobs, a.baseline)
     limit = int(config.get("checks.bg_after", 100) or 0)
     if not a.fg and limit and est > limit:  # a foreground run this long hits the agent's tool timeout
         print(f"{a.id}: last run took ~{est:.0f} s > {limit} s — running in the background ({CLI} accept … --fg to wait here)")
@@ -446,7 +501,9 @@ def cmd_accept(a):
             print(f"{'PASS' if r[1] else 'FAIL'} {nm} {r[4]:.0f} s", file=sys.stderr, flush=True)
             return r
         res = list(ex.map(one, enumerate(checks, 1)))
-    keys = {c.get("name", f"check{i}"): check_key(c) for i, c in enumerate(checks, 1)}
+    defs = {c.get("name", f"check{i}"): c for i, c in enumerate(checks, 1)}
+    keys = {n: check_key(c) for n, c in defs.items()}
+    defs.update((c["name"], c) for c in reused)
     reused_names = {c["name"] for c in reused}
     for c in reused:
         v = old[c["name"]]
@@ -466,6 +523,7 @@ def cmd_accept(a):
     if tests:
         tests = ", ".join(tests[:10]) + (f" … (+{len(tests) - 10})" if len(tests) > 10 else "")
         print(f"WARN {'changed-tests':<{w}} {tests}")
+    base_note = print_on_base(on_base(a, card, defs, cwd, mod, res, logdir), w)
     npass = sum(r[1] for r in res)
     failed = [n for n, ok in (("scope", sc_ok), ("complexity", cx and cx[0])) if ok is False]
     allok = npass == len(res) and not failed
@@ -474,7 +532,8 @@ def cmd_accept(a):
         print(f"warning: git stash has {len(stash)} entr{'y' if len(stash) == 1 else 'ies'} shared by all copies — "
               f"commit instead of stashing; check `git stash list` before any pop", file=sys.stderr)
     print(f"{a.id}: {npass}/{len(res)}{''.join(f' + FAIL {n}' for n in failed)} in {rel(cwd)}"
-          + ("" if allok else "; logs " + rel(logdir)))
+          + ("" if allok else "; logs " + rel(logdir))
+          + baseline_hint(a, npass < len(res)))
     # summary over all card checks: latest result of each (for the copy's current HEAD)
     head = gitx.gitr("rev-parse", "--short", "HEAD", cwd=cwd).stdout.strip()
     tree = code_tree(cwd, mod)
@@ -501,6 +560,7 @@ def cmd_accept(a):
             summ += f"; complexity={row(cx[0])}:{short(cx[1].removeprefix('skipped: '), 60)}"
         if tests:
             summ += f"; changed-tests=WARN:{short(tests, 60)}"
+        summ += base_note
         full_set = n_ok == len(allnames)
         need_rev = agents.needs_review(card.get("type")) and not a.here and not a.no_review
         kind = "accepted" if allok and full_set and not a.no_accept and not need_rev else "checked"
@@ -522,6 +582,8 @@ def register(sp):
     q.add_argument("-j", "--jobs", type=int, default=1); q.add_argument("--commit", action="append")
     q.add_argument("--dry", action="store_true", help="do not write the event")
     q.add_argument("--fresh", action="store_true", help="run every check, even one that passed on this tree")
+    q.add_argument("--baseline", action="store_true",
+                   help="run the failed checks on the code before the task too: which failures are old (the verdict stays)")
     q.add_argument("--no-accept", dest="no_accept", action="store_true", help="record checked even if all PASS")
     q.add_argument("--no-review", dest="no_review", action="store_true",
                    help="types with dpcli_review: accepted without review (default: PASS -> checked, awaits reviewer)")

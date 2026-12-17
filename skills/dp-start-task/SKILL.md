@@ -14,6 +14,7 @@ Argument: a task from the module plan (`<ID>` or a section).
      --scope <path> --dont-touch <path> --contract <name>@<version> \
      --test <filter> --check <name> "<cmd>" "<exit=0|re:…|num:(…) <=X>"
    ```
+   A fix or new behaviour with its own test — `--proves <check>`: `accept` verifies that the test fails on the old code.
    How to do it when not obvious (files, functions, format, GPU/CPU lock, where data is) — `{{cli}} task note <ID> "…"`. The executor must not need to search for anything.
 3. **Assignment.** `{{cli}} task brief <ID>` — a refusal means the card is incomplete: fill it in (`task set`/`task note`).
 4. **Launch.** An agent of the card's type (`--type`), the message — the `brief` output as is, nothing added.
