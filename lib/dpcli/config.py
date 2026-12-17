@@ -38,6 +38,8 @@ DEFAULTS = {
         "tests_summary": None,
         # accept runs in the background (job) when its checks took longer than this last time, s; 0 — never
         "bg_after": 100,
+        # cognitive complexity limit for functions a task adds or makes more complex (needs ast-grep); 0 — off
+        "complexity": 25,
     },
     "artifacts_dir": "build/artifacts",
     "reserved_codes": [],
