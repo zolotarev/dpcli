@@ -98,6 +98,6 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 ## Self-improvement
 The process (agents, templates, rules, permissions, dpcli) improves as you work.
 - **Collect — everyone, one line.** Friction = an extra rework round, waiting for a permission, working around a dpcli command, a rule that hinders or contradicts, wasted tokens/time, a repeated mistake. Executor — the report's `dp_feedback`; reviewer — the review's `harness`; coordinator and main session — `{{cli}} event <m> note --note "harness: <what hurt> → <what to change>"`.
-- **Review — main session, skill `harness-retro`:** on `<m> done`, per phase or on request: `{{cli}} feedback` (clusters, triage project|dpcli), `{{cli}} stats`, ≤ 3 changes applied, then told to the user.
+- **Review — main session, skill `dp-retro`:** on `<m> done`, per phase or on request: `{{cli}} feedback` (clusters, triage project|dpcli), `{{cli}} stats`, ≤ 3 changes applied, then told to the user.
 - **Where fixes go.** Project-specific — `.dpcli-local/` (survives updates). dpcli itself — edits in `.dpcli` leave only via `{{cli}} contribute F-n` (branch, commit, a PR to the dpcli hub or a +1 on a similar one; no fix = refusal, `--issue` reports on purpose).
 - The user's remarks about the work — into memory (feedback) at once.

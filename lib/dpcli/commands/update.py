@@ -182,14 +182,14 @@ def check_prs():
                         and x.get("body", "").startswith(("VERDICT:", "Not a dpcli change"))), "")
         why = short(" ".join(l.strip("- ") for l in verdict.splitlines()[1:] if l.strip()), 200)
         tag = url.rstrip("/").rsplit("/", 2)[-2] + "/" + url.rstrip("/").rsplit("/", 1)[-1]
-        if state == "MERGED":  # rejected/closed: the branch may be the only copy, harness-retro may rework it
+        if state == "MERGED":  # rejected/closed: the branch may be the only copy, dp-retro may rework it
             drop_branches(fid)
         if state == "MERGED" or (kind == "issue" and state == "CLOSED" and "rejected" not in labels):
             append_jsonl(ledger_path(), {"t": now(), "id": fid, "kind": "fix", "where": f"dpcli (merged {url})", "pr": url})
             out.append(f"{tag} merged → {fid} fixed (remove temporary workarounds marked until: {url})")
         elif state == "CLOSED" or "rejected" in labels:
             append_jsonl(ledger_path(), {"t": now(), "id": fid, "kind": "rejected", "why": why})
-            out.append(f"{tag} rejected → {fid}: {why or 'see the PR'} — drop it or solve in .dpcli-local/ (harness-retro)")
+            out.append(f"{tag} rejected → {fid}: {why or 'see the PR'} — drop it or solve in .dpcli-local/ (dp-retro)")
         elif "rework" in labels and c["status"] != "rework":
             append_jsonl(ledger_path(), {"t": now(), "id": fid, "kind": "rework", "why": why})
             out.append(f"{tag} rework → {fid}: {why or 'see the review'} — the hub finishes or rejects it, nothing to do here")

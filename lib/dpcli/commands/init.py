@@ -25,6 +25,7 @@ DIST = Path(__file__).resolve().parents[3]  # .dpcli (next to lib/)
 MANIFEST = ".claude/.dpcli-manifest.json"
 BEGIN, END = "<!-- dpcli:begin -->", "<!-- dpcli:end -->"
 PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+RENAMED = {"harness-retro": "dp-retro", "start-to-do": "dp-start-task"}  # v75; a project copy under the old name replaces nothing
 SKIPPED = "edited by hand; edit the source in {src} or use --force"
 
 
@@ -184,6 +185,8 @@ class Init:
         out = []
         local = self.local / "skills"
         mine = {x.name for x in local.iterdir() if x.is_dir()} if local.is_dir() else set()
+        self.warn += [f"{relp(local / x, self.root)}: the dpcli skill is now {RENAMED[x]}, rename the directory and its name"
+                      for x in sorted(mine & set(RENAMED))]
         for d in (DIST / "skills", local):
             out += self._skill_files(d, skip=mine if d != local else set())
         return out

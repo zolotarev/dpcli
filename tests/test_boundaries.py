@@ -14,14 +14,14 @@ class InitKeepsProject(unittest.TestCase):
         r = self.p.root
         (r / ".claude" / "agents").mkdir(parents=True)
         (r / ".claude" / "agents" / "dp-engineer.md").write_text(PROJ_AGENT, encoding="utf-8")
-        (r / ".claude" / "skills" / "start-to-do").mkdir(parents=True)
-        (r / ".claude" / "skills" / "start-to-do" / "SKILL.md").write_text("мой скилл\n", encoding="utf-8")
+        (r / ".claude" / "skills" / "dp-start-task").mkdir(parents=True)
+        (r / ".claude" / "skills" / "dp-start-task" / "SKILL.md").write_text("мой скилл\n", encoding="utf-8")
         (r / ".claude" / "dpcli-workflow.md").write_text("мой процесс\n", encoding="utf-8")
 
     def assert_kept(self):
         r = self.p.root
         self.assertEqual((r / ".claude" / "agents" / "dp-engineer.md").read_text(encoding="utf-8"), PROJ_AGENT)
-        self.assertEqual((r / ".claude" / "skills" / "start-to-do" / "SKILL.md").read_text(encoding="utf-8"), "мой скилл\n")
+        self.assertEqual((r / ".claude" / "skills" / "dp-start-task" / "SKILL.md").read_text(encoding="utf-8"), "мой скилл\n")
         self.assertEqual((r / ".claude" / "dpcli-workflow.md").read_text(encoding="utf-8"), "мой процесс\n")
 
     def test_skips_project_files_even_with_force(self):

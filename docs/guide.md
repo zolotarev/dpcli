@@ -82,7 +82,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 | `/dp-questions [--module m]` | open questions with options; your answers are recorded |
 | `/dp-digest [--since 2h\|1d\|DATE]` | decisions, accepted tasks and commits of the period |
 | `/dp-deliver <module>` | delivers a finished module (typing it is your approval) or says what is still open |
-| `/harness-retro` | process review: clusters frictions, applies improvements |
+| `/dp-retro` | process review: clusters frictions, applies improvements |
 
 ## Project layer
 
@@ -116,7 +116,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 `update` works in the main copy only. It fetches the hub, moves the `.dpcli` submodule to the latest release tag `vN` (never to a branch), runs `init` (the project layer `.dpcli-local/` is applied again) and commits `.dpcli`, `.claude/` and `CLAUDE.md` with the message `dpcli vN`, printing the CHANGELOG lines of the new releases. It skips, with one line of explanation, when `.dpcli` has uncommitted changes, is on an `improve/*` branch, has local commits on `main`, or the network is down.
 
-It also checks the PRs and issues this project sent with `contribute`: merged → the cluster is marked fixed; `rework` → the hub's CI reworks PRs from its own branches by itself (up to 5 rounds); a fork's PR, or one CI gave up on, is reworked by `harness-retro`; rejected → the reviewer's arguments go into the ledger.
+It also checks the PRs and issues this project sent with `contribute`: merged → the cluster is marked fixed; `rework` → the hub's CI reworks PRs from its own branches by itself (up to 5 rounds); a fork's PR, or one CI gave up on, is reworked by `dp-retro`; rejected → the reviewer's arguments go into the ledger.
 
 | Flag | |
 |---|---|

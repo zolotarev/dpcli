@@ -203,7 +203,7 @@ def cmd_stats(a):
                                                       for n, v in sorted(durs.items(), key=lambda kv: -max(kv[1]))))
 
 
-def claude_logs(root):  # every non-alphanumeric character of the path becomes "-" (as harness-retro cost.py)
+def claude_logs(root):  # every non-alphanumeric character of the path becomes "-" (as dp-retro cost.py)
     from pathlib import Path
     return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(root))
 
