@@ -1,1 +1,0 @@
-- General rules: a long code file — first `ast-grep outline --view expanded <file>` (functions and classes with line numbers), then Read only the part needed.
