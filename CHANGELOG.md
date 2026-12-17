@@ -1,5 +1,8 @@
 # Changelog
 
+## 86
+- General rules: a long code file — first `ast-grep outline --view expanded <file>` (functions and classes with line numbers), then Read only the part needed.
+
 ## 85
 - Review remarks are not lost: a `major` remark of an accepting review stays open until `review <ID> --resolve <n> "<task ID | commit | why not>"`; `status` lists open ones, `deliver` refuses (`--force` overrides). Reviews recorded earlier do not block.
 - `checks.always`: checks added to every card (linter, types, secret scan).
