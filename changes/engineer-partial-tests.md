@@ -1,1 +1,0 @@
-- `dp-engineer`: while working runs only the tests of the part it changes, the full set once at the end.

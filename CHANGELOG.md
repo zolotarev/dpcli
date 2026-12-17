@@ -1,5 +1,8 @@
 # Changelog
 
+## 78
+- `dp-engineer`: while working runs only the tests of the part it changes, the full set once at the end.
+
 ## 77
 - Slash commands `/dp-update` (update dpcli, what is new) and `/dp-help [question]` (how to work with dpcli in the chat).
 
