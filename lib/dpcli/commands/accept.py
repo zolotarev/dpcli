@@ -271,6 +271,23 @@ def scope_check(card, cwd, mod):
     return "warn", f"outside scope: {lst(out)}{note}"
 
 
+TEST_PATH = re.compile(r"(^|[/._-])(tests?|specs?|conftest)([/._-]|$)|[a-z0-9](Tests?|Spec)\.\w+$")
+
+
+def changed_tests(card, cwd, mod):
+    """Test files of the card's base that the task itself modified, deleted or renamed: a check may pass because of it."""
+    br, base = card.get("branch"), card.get("base") or config.module_branch(mod)
+    if gitx.git("branch", "--show-current", cwd=cwd) != br:
+        if card.get("copy") and Path(card["copy"]).expanduser().is_dir():
+            return []  # not the task's work
+        base = "HEAD"  # --no-copy: the work is the uncommitted changes
+    diff = ("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", "--diff-filter=MDT", "-z")
+    old = gitx.git(*diff, gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD", cwd=cwd).split("\0")
+    own = gitx.git("-c", "core.quotepath=off", "log", "--first-parent", "--no-merges", "--no-renames", "--format=",
+                   "--name-only", "-z", f"{base}..HEAD", cwd=cwd).split("\0") + gitx.git(*diff, "HEAD", cwd=cwd).split("\0")
+    return sorted(f for f in set(old) & {x.strip("\n") for x in own} if TEST_PATH.search(f))
+
+
 def accept_bg(a, cwd, logdir):
     """Background run (long checks) via job; the job re-runs accept itself and writes the event."""
     skip = {"--bg", "--fg"}
@@ -370,10 +387,14 @@ def cmd_accept(a):
         res.append((c["name"], True, f"{v.get('val')} · reused ({v.get('head')}, --fresh re-runs)", "", 0))
         keys[c["name"]] = v["key"]
     sc_ok, sc_val = scope_check(card, cwd, mod)
-    w = max(len(r[0]) for r in res + [("scope",)])
+    tests = changed_tests(card, cwd, mod)
+    w = max(len(r[0]) for r in res + [("changed-tests" if tests else "scope",)])
     for name, ok, val, log, dur in res:
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))
     print(f"{'SKIP' if sc_ok is None else 'WARN' if sc_ok == 'warn' else 'PASS' if sc_ok else 'FAIL'} {'scope':<{w}} {sc_val}")
+    if tests:
+        tests = ", ".join(tests[:10]) + (f" … (+{len(tests) - 10})" if len(tests) > 10 else "")
+        print(f"WARN {'changed-tests':<{w}} {tests}")
     npass = sum(r[1] for r in res)
     allok = npass == len(res) and sc_ok is not False
     stash = gitx.git("stash", "list", cwd=cwd).splitlines()
@@ -402,12 +423,15 @@ def cmd_accept(a):
         print(f"Card total ({head}): {n_ok}/{len(allnames)} PASS" + (f"; missing: {', '.join(gaps)}" if gaps else ""))
     if not a.dry:
         summ = "; ".join(f"{n}={'ok' if cur[n]['ok'] else 'FAIL'}:{short(cur[n]['val'], 30)}" for n in cur)
-        if sc_ok in (False, "warn"):
-            summ += f"; scope={'FAIL' if sc_ok is False else 'WARN'}:{short(sc_val, 60)}"
+        if sc_ok is not True:
+            summ += f"; scope={'SKIP' if sc_ok is None else 'WARN' if sc_ok else 'FAIL'}:{short(sc_val.removeprefix('skipped: '), 60)}"
+        if tests:
+            summ += f"; changed-tests=WARN:{short(tests, 60)}"
         full_set = n_ok == len(allnames)
         need_rev = agents.needs_review(card.get("type")) and not a.here and not a.no_review
         kind = "accepted" if allok and full_set and not a.no_accept and not need_rev else "checked"
         add_event(home, a.id, kind, by_default(a), note=f"{n_ok}/{len(allnames)} {summ}", commits=a.commit,
+                  head=head if allok and full_set else None,  # merge warns about commits after it
                   durs={name: round(dur) for name, ok, val, log, dur in res if name not in reused_names})
         if allok and full_set and need_rev:
             print(f"{a.id}: PASS -> review: {agents.reviewer_name()} (job: {CLI} task brief {a.id} --review), verdict: {CLI} review {a.id}")

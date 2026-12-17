@@ -7,7 +7,7 @@ from pathlib import Path
 from .. import config, copies, gitx
 from ..journal import (FINAL, add_event, all_modules, by_default, check_area, check_code, ensure_module, guard_main,
                        is_work_branch, module_base, module_meta, task_cards, task_states)
-from ..util import DpError, lang_commit, pretty, subgroup
+from ..util import DpError, lang_commit, pretty, read_json, read_jsonl, subgroup
 
 
 def resolve_branch(x):
@@ -86,6 +86,25 @@ def base_of(br):
     return None
 
 
+def acceptance_warning(br, into):
+    """Why the task branch is not what was accepted: no acceptance, or commits after the reviewed (else checked) one."""
+    for home in all_modules().values():
+        for tid, c in task_cards(home).items():
+            if (c or {}).get("branch") != br:
+                continue
+            state = task_states(home).get(tid, {}).get("status", "created")
+            if state not in ("accepted", "merged"):
+                return f"\nwarning: {tid}: not accepted ({state})"
+            rev = read_json(home / "tasks" / f"{tid}.review.json") or {}
+            head, what = rev.get("verdict") == "accept" and rev.get("head"), "review"
+            if not head:  # old journals have no head: nothing to compare
+                heads = [e["head"] for e in read_jsonl(home / "events.jsonl") if e.get("task") == tid and e.get("head")]
+                head, what = heads[-1] if heads else None, "acceptance"
+            n = head and gitx.git("rev-list", "--count", "--no-merges", br, "--not", head, into)
+            return f"\nwarning: {tid}: {n} commit(s) after {what}" if n and n != "0" else ""
+    return ""
+
+
 def cmd_merge(a):
     from .search import sem_index_bg
     br = resolve_branch(a.branch)
@@ -94,6 +113,7 @@ def cmd_merge(a):
     if not into:
         raise DpError(f"{br} is not a dpcli module or task branch: give --into <branch>")
     guard_main(into, bool(a.into), base)  # as deliver: a module or task from another base never goes into main
+    warn = acceptance_warning(br, into)  # before the merge: after it nothing is missing from the target
     path = gitx.copy_of(into)
     if not path:  # no copy can open it (e.g. a vendored .dpcli on main vs the submodule): a fast-forward needs none
         old = gitx.gitr("rev-parse", f"refs/heads/{into}").stdout.strip()
@@ -117,7 +137,7 @@ def cmd_merge(a):
     if into == config.main_branch() and kind != "up-to-date" and not a.no_index:
         msg = sem_index_bg()
         out += f"; {msg}" if msg else ""
-    print(out)
+    print(out + (warn if kind != "up-to-date" else ""))
 
 
 def gc_live_reason(b, merged, mods):

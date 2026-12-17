@@ -206,7 +206,7 @@ Help for any subcommand — `.dpcli/dpcli <command> -h`. Event author — `--by`
 .dpcli/dpcli module new <module> [--from BRANCH] [--code PY] [--area A]   # branch from current (or --from) + copy + journal
 .dpcli/dpcli module init <module> [--plan P] [--contracts C] [--branch B] [--copy C] [--code PY] [--area A] [--legacy PATH]   # journal only (--area — set/change)
 .dpcli/dpcli sync <module|branch> [-m M] [--trailer T]          # merge the module base (feature branch) into the module branch (in its copy)
-.dpcli/dpcli merge <branch|module> [--into BRANCH] [--push] [--no-index] [-m M] [--trailer T]   # --no-ff in the target's copy; default target: task → module branch, module → its base
+.dpcli/dpcli merge <branch|module> [--into BRANCH] [--push] [--no-index] [-m M] [--trailer T]   # --no-ff in the target's copy; default target: task → module branch, module → its base; warns about a task not accepted or changed after its review/accept
 .dpcli/dpcli deliver <module> [--into BRANCH] [-m M] [--force] [--dry]   # delivery: squash the module branch, journal → md
 .dpcli/dpcli deliver <module> --in-place [--dry]                      # journal already in the current branch: collapse to md
 .dpcli/dpcli deliver <module> --rerender [--from REF] [--area A] [--dry]   # delivered module: md regenerated from the journal at REF, no commit
@@ -286,7 +286,9 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 
 `accept` prints a `PASS/FAIL name value` table, with the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
 
-The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP`. The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
+The `scope` row in the table is a deterministic boundary check: files changed in the task branch relative to `base` (`git diff --name-only base...HEAD` + uncommitted) must fall within `scope` and must not fall within `dont_touch` (an entry is a glob or a file/directory prefix; the path may contain spaces: it is taken whole if the explanation is separated by ` — `, ` - `, ` (` or `: `, or the path is in backticks; without an explanation the whole line and the first word both work). A file in `dont_touch` is FAIL; a file outside `scope` is `WARN` (accept still passes, the files go into the event note), with a list of files (up to 10). Empty `scope` or a copy not on the task branch — `SKIP` (also written into the event note). The module journal (`<plan_dir>/<module>/`, including the report), `checks.log_dir` and `gc.ignore_*` do not count as violations.
+
+`WARN changed-tests` lists test files (`test`/`spec` as a word in the path) that existed on the base and that the task modified, deleted or renamed: a check may pass because of it. Accept still passes; the files go into the event note.
 
 Report (`report --template`): `status` (done|partial|blocked|failed), `summary`, `commits[]`, `checks[{name, value, pass}]`, `not_done[]`, `questions[]`, `images[]`, `how_to_check`, `uncertain`, `dp_feedback`, plus the card's `report_extra` keys. An invalid report is not saved; the error says what is wrong.
 
@@ -302,7 +304,7 @@ Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (�
 .dpcli/dpcli render <module> [--out path|-] [--force]    # md journal <plan_dir>/<module>/journal.md
 ```
 
-`plan edit --replace` requires exactly one occurrence in the section (`--all` — all of them); section `*` is the whole file (`--replace` only); `--set` without a file or with `-` reads stdin. `status`: "quiet" — no events and no task-branch commits for longer than the threshold (min).
+`plan edit --replace` requires exactly one occurrence in the section (`--all` — all of them); section `*` is the whole file (`--replace` only); `--set` without a file or with `-` reads stdin. `status`: "quiet" — no events and no task-branch commits for longer than the threshold (min); an accepted task whose branch is not merged stays listed, with the merge command.
 
 ### Search
 
@@ -350,7 +352,7 @@ Logs — `<jobs.dir>/<name>.{pid,log,rc}`; `rc`: 124 — timeout, 143 — `job s
 
 The journal is working material of the module branch and does not go into the final branch. `deliver <module>`:
 
-1. refuses if there are unaccepted tasks or unanswered questions (`--force` — deliver as is), or if the module copy or the target copy is dirty;
+1. refuses if there are unaccepted tasks, accepted tasks whose branch has commits not merged into the module branch, or unanswered questions (`--force` — deliver as is), or if the module copy or the target copy is dirty;
 2. commits the journal in the module copy, runs `git merge --squash <module branch>` in the final branch's copy (`--into`, default the module base); a conflict only in `INDEX.md`/registries is rebuilt automatically, otherwise rollback — `sync` first;
 3. removes everything from `<plan_dir>/<module>/` except `deliver.keep` (default `decisions.md`, `summary.md`) and writes these files from the journal:
    - `decisions.md` — questions with answers (the answer under the question) and decisions by author, with the "why"; dates `YYYY-MM-DD` without time; a user decision without a reason (or with only a source reference such as "user answer 2026-10-09") is marked "approved by the developer";
