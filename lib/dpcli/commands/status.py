@@ -4,8 +4,13 @@ import re
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import FINAL, all_modules, module_meta, open_questions, question_answers, state_label, task_cards, task_states, unmerged
+from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, question_answers, state_label, task_cards, task_states, unmerged
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
+
+
+def remark_lines(home, st):
+    return [f"  ! {tid} review remark {n}: {short(i['file'], 50)} — {short(i['what'], 90)}: "
+            f"{CLI} review {tid} --resolve {n} \"<task ID | commit | why not>\"" for tid, n, i in open_remarks(home, st)]
 
 
 def module_status(mod, home, a, lines):
@@ -46,6 +51,7 @@ def module_status(mod, home, a, lines):
         note += f" — {left} commit(s) not merged: {CLI} merge {card['branch']}" if left else ""
         rv = f" {s['rev']}" if s.get("rev") else ""
         lines.append(f"  {tid} {state_label(s)} {age(s['t'])} {card.get('type', '').removeprefix('dp-')}{rv}{extra}{old}{note}")
+    lines += remark_lines(home, st)
     for q in open_questions(home):
         lines.append(f"  ? {q['id']} awaits decision ({age(q['t'])}): {short(q['text'], 90)}")
 

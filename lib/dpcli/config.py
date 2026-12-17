@@ -32,6 +32,7 @@ DEFAULTS = {
     "checks": {
         "env": {},  # extra env vars for checks; {tmpdir} — a fresh temp dir
         "tests": None,  # command template for checks {tests: FILTER}; {filter} — the filter
+        "always": [],  # checks added to every card: [{name, cmd, expect, cwd, timeout}]
         "log_dir": "build/dpcli",
         # test-run summary regexp: groups (?P<total>) and (?P<failed>), optionally (?P<skipped>);
         # None — built-in «N tests, M failed[, K skipped]» (Russian form also accepted); no match — judge by exit code

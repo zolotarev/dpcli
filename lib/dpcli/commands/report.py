@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import SEVERITY, add_event, by_default, count_sev, find_task, rev_tag
+from ..journal import ID_RE, SEVERITY, add_event, by_default, count_sev, find_task, open_remarks, rev_tag
 from ..util import CLI, DpError, now, read_json, rel, short, write_json
 
 REPORT_STATUS = {"done", "partial", "blocked", "failed"}
@@ -213,6 +213,45 @@ def validate_review(r):
     return errs
 
 
+def resolve_remarks(a, home, p):
+    """review ID --resolve N TEXT: what became of a remark — a task ID, a commit or why it is not done."""
+    r = read_json(p)
+    if not r:
+        raise DpError(f"{a.id}: no review")
+    issues = r.get("issues") or []
+    for n, text in a.resolve:
+        if not n.isdigit() or not 1 <= int(n) <= len(issues):
+            raise DpError(f"{a.id}: no remark {n} ({CLI} review {a.id} --show)")
+        if not text.strip():
+            raise DpError(f"--resolve {n}: a task ID, a commit or the reason is required")
+        if ID_RE.match(text.strip()):
+            find_task(text.strip())  # a mistyped ID would lose the remark
+        issues[int(n) - 1]["resolved"] = text.strip()
+    write_json(p, r)
+    for n, text in a.resolve:
+        add_event(home, a.id, "note", by_default(a), note=f"review remark {n} → {text.strip()}")
+    left = [n for t, n, _ in open_remarks(home, {}) if t == a.id]
+    print(f"{a.id}: resolved {', '.join(n for n, _ in a.resolve)}" + (f"; still open: {', '.join(map(str, left))}" if left else ""))
+
+
+def show_review(a, p):
+    r = read_json(p)
+    if not r:
+        raise DpError(f"{a.id}: no review")
+    if a.full:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return
+    L = [f"{a.id} {rev_tag({'verdict': r.get('verdict'), 'issues': count_sev(r)})} ({r.get('by', '-')}): "
+         f"{short(r.get('summary', ''), 300)}"]
+    for n, i in enumerate(r.get("issues", []), 1):
+        ln = f":{i['line']}" if i.get("line") not in (None, "") else ""
+        L.append(f"  {n} [{i.get('severity')}] {i.get('file')}{ln} — {short(i.get('what', ''), 160)} → {short(i.get('fix', ''), 120)}"
+                 + (f" · resolved: {i['resolved']}" if i.get("resolved") else ""))
+    for c in r.get("rerun", []) or []:
+        L.append(f"  rerun: {'PASS' if c.get('pass') else 'FAIL'} {c.get('name')} {short(c.get('value', ''), 60)}")
+    print("\n".join(L))
+
+
 def cmd_review(a):
     if a.template:
         print(json.dumps(REVIEW_TEMPLATE, ensure_ascii=False, indent=2))
@@ -221,22 +260,10 @@ def cmd_review(a):
         raise DpError("task ID required")
     mod, home = find_task(a.id)
     p = home / "tasks" / f"{a.id}.review.json"
+    if a.resolve:
+        return resolve_remarks(a, home, p)
     if a.show:
-        r = read_json(p)
-        if not r:
-            raise DpError(f"{a.id}: no review")
-        if a.full:
-            print(json.dumps(r, ensure_ascii=False, indent=2))
-            return
-        L = [f"{a.id} {rev_tag({'verdict': r.get('verdict'), 'issues': count_sev(r)})} ({r.get('by', '-')}): "
-             f"{short(r.get('summary', ''), 300)}"]
-        for i in r.get("issues", []):
-            ln = f":{i['line']}" if i.get("line") not in (None, "") else ""
-            L.append(f"  [{i.get('severity')}] {i.get('file')}{ln} — {short(i.get('what', ''), 160)} → {short(i.get('fix', ''), 120)}")
-        for c in r.get("rerun", []) or []:
-            L.append(f"  rerun: {'PASS' if c.get('pass') else 'FAIL'} {c.get('name')} {short(c.get('value', ''), 60)}")
-        print("\n".join(L))
-        return
+        return show_review(a, p)
     if not a.verdict:
         raise DpError("--verdict accept|rework required (or --show / --template)")
     if a.from_:
@@ -260,6 +287,9 @@ def cmd_review(a):
     errs = validate_review(r)
     if errs:
         raise DpError(f"{a.id}: review rejected: " + "; ".join(errs))
+    for i in r["issues"]:
+        i.pop("resolved", None)  # only --resolve sets it
+    r["track"] = True
     r["t"] = now()
     r["by"] = by_default(a)
     card = read_json(home / "tasks" / f"{a.id}.json") or {}
@@ -271,6 +301,8 @@ def cmd_review(a):
     ev = add_event(home, a.id, "reviewed", r["by"], note=short(r["summary"], 160), verdict=a.verdict,
                    issues={k: v for k, v in cnt.items() if v}, review=f"{config.plan_dir()}/{mod}/tasks/{a.id}.review.json")
     print(f"{a.id}: {rev_tag(ev)} → {rel(p)}")
+    if a.verdict == "accept" and cnt["major"]:
+        print(f"{cnt['major']} major remark(s) stay open until: {CLI} review {a.id} --resolve <n> \"<task ID | commit | why not>\"")
 
 
 def register(sp):
@@ -284,6 +316,8 @@ def register(sp):
     q.add_argument("id", nargs="?"); q.add_argument("--verdict", choices=VERDICTS)
     q.add_argument("--from", dest="from_", metavar="FILE", help="review JSON (review --template), - = stdin")
     q.add_argument("--note", help="short review without a file (no issues) or summary for --from")
+    q.add_argument("--resolve", action="append", nargs=2, metavar=("N", "TEXT"),
+                   help="close remark N (number from --show): a task ID, a commit or why it is not done")
     q.add_argument("--show", action="store_true"); q.add_argument("--template", action="store_true")
     q.add_argument("--full", action="store_true"); q.add_argument("--by")
     q.set_defaults(func=cmd_review)

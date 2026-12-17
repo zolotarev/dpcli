@@ -241,6 +241,18 @@ def unmerged(card, s, target):
     return int(gitx.git("rev-list", "--count", "--no-merges", f"refs/heads/{br}", "--not", target) or 0)
 
 
+def open_remarks(home, st):
+    """[(task, number, issue)]: major remarks of accepted reviews nobody has resolved (review --resolve). Reviews recorded
+    before the tracking have no `track` and do not count."""
+    out = []
+    for p in sorted((home / "tasks").glob("*.review.json")):
+        tid, r = p.name.removesuffix(".review.json"), read_json(p) or {}
+        if r.get("track") and r.get("verdict") == "accept" and st.get(tid, {}).get("status") != "cancelled":
+            out += [(tid, n, i) for n, i in enumerate(r.get("issues") or [], 1)
+                    if i.get("severity") == "major" and not i.get("resolved")]
+    return out
+
+
 def state_label(s):
     return "accepted+merged" if {"accepted", "merged"} <= s.get("seen", set()) else s["status"]
 

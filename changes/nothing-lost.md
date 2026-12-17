@@ -1,0 +1,4 @@
+- Review remarks are not lost: a `major` remark of an accepting review stays open until `review <ID> --resolve <n> "<task ID | commit | why not>"`; `status` lists open ones, `deliver` refuses (`--force` overrides). Reviews recorded earlier do not block.
+- `checks.always`: checks added to every card (linter, types, secret scan).
+- `task new|set` warns when a `scope`/`dont_touch` entry matches no file of the base and when an unfinished task has the same files in its scope.
+- `accept --baseline`/`proves`: a kept result whose log was cleaned up is run again instead of a crash; `proves` without changes of the task says `SKIP`.

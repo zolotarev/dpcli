@@ -70,6 +70,9 @@ checks:
   # tests_summary: '(?P<total>\d+) tests, (?P<failed>\d+) failed'
   # Output that means a check ran nothing (fails it whatever the exit code); default — pnpm's "No projects matched the filters". '' disables; not applied when expect has re/not_re/num.
   # empty_run: 'No projects matched the filters'
+  # Checks added to every card (linter, types, secrets): the project's definition of done. A card check with the same name replaces one.
+  # always:
+  #   - {name: lint, cmd: "npm run lint", expect: "exit=0"}
   # Where check logs are written: <log_dir>/<ID>/.
   log_dir: build/dpcli
   # accept goes to the background when its checks took longer than this last time, s (0 — never).
