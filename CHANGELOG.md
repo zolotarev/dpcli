@@ -1,5 +1,8 @@
 # Changelog
 
+## 89
+- General rules: independent tool calls go in one turn.
+
 ## 88
 - `status --serve [PORT]`: a read-only page of the whole project on localhost, refreshed every 12 s: modules, tasks by stage, stuck ones, questions to you, stage times, tokens. Built only when a browser asks, so journal commands cost nothing. `status --html` prints it once.
 
