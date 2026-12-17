@@ -7,9 +7,9 @@ import threading
 from html import escape
 
 from . import config, gitx, reexec
-from .commands.feedback import _m, over_limit, stages, usage
+from .commands.feedback import _log_ctx, _m, agent_usage, over_limit, stages
 from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
-from .util import CLI, DpError, read_json, read_jsonl, short
+from .util import CLI, DpError, read_json, read_jsonl, short, write_json
 
 STALE_MIN = 40
 CSS = """:root{color-scheme:light dark;--dim:light-dark(#666,#999);--line:light-dark(#ddd,#444);--warn:light-dark(#b00020,#ff8a80)}
