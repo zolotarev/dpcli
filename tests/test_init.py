@@ -89,13 +89,13 @@ class LocalLayer(unittest.TestCase):
         self.addCleanup(self.p.cleanup)
         self.loc = self.p.root / ".dpcli-local"
         (self.loc / "agents").mkdir(parents=True)
-        (self.loc / "skills" / "start-to-do").mkdir(parents=True)
+        (self.loc / "skills" / "dp-start-task").mkdir(parents=True)
         (self.loc / "skills" / "deploy").mkdir(parents=True)
         (self.loc / "agents" / "dp-engineer.append.md").write_text("- Project rule: run `make lint` before accept.\n")
         (self.loc / "agents" / "dp-dba.md").write_text(
             "---\nname: dp-dba\ndescription: \"database migrations for {{project}}\"\nmodel: sonnet\n"
             "dpcli_role: executor\ndpcli_review: true\n---\nYou write migrations.\n")
-        (self.loc / "skills" / "start-to-do" / "SKILL.md").write_text("---\nname: start-to-do\ndescription: \"local\"\n---\nLOCAL\n")
+        (self.loc / "skills" / "dp-start-task" / "SKILL.md").write_text("---\nname: dp-start-task\ndescription: \"local\"\n---\nLOCAL\n")
         (self.loc / "skills" / "deploy" / "SKILL.md").write_text("---\nname: deploy\ndescription: \"deploy\"\n---\nDeploy.\n")
         (self.loc / "workflow.md").write_text("- Staging DB is shared: always `lock cpu db`.\n")
         (self.loc / "claude-md.md").write_text("- Ask before touching billing.\n")
@@ -113,7 +113,7 @@ class LocalLayer(unittest.TestCase):
         self.assertIn("local", [l.split()[3] for l in self.p.ok("agents").splitlines() if l.startswith("dp-dba")])
 
     def test_skills_override_and_add(self):
-        self.assertIn("LOCAL", self.read(".claude/skills/start-to-do/SKILL.md"))
+        self.assertIn("LOCAL", self.read(".claude/skills/dp-start-task/SKILL.md"))
         self.assertIn("Deploy.", self.read(".claude/skills/deploy/SKILL.md"))
 
     def test_project_rules_in_workflow_and_claude_md(self):

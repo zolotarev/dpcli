@@ -1,9 +1,9 @@
 ---
-name: start-to-do
+name: dp-start-task
 description: "Start a task (a plan item) by the {{project}} module coordinator — check contracts, create the card (copy and branch are created automatically), give the executor `task brief`, log it. Used by the coordinator (dp-coordinator) before launching each executor."
 ---
 
-# start-to-do — starting a task
+# dp-start-task — starting a task
 
 Argument: a task from the module plan (`<ID>` or a section).
 
