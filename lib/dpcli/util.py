@@ -7,9 +7,11 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 CLI = ".dpcli/dpcli"  # how to invoke the tool from the copy root (in agent hints)
+TIMED_OUT = "[dpcli] timeout"  # last output line of a command run_bash killed
 
 
 class DpError(Exception):
@@ -35,23 +37,37 @@ def subgroup(sp, name, help):
     return p._dpcli_sub
 
 
-def run_bash(cmd, timeout, **kw):
-    """bash -c cmd in its own process group -> (code, stdout, stderr); on timeout the whole group is killed (a test
-    server bash started must not outlive the check) and the output so far is kept, code 124."""
-    pr = subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                          start_new_session=True, **kw)
+def run_bash(cmd, timeout, keep_bg=False, **kw):
+    """bash -c cmd in its own process group -> (code, stdout and stderr in the order written). Waits for bash, not for the
+    pipe: a background process holding it kept the call waiting. What bash leaves running gets 2 s to finish, then is
+    killed (a check's server must not outlive it), unless keep_bg. Timeout: all killed, code 124."""
+    def kill(sig):
+        with contextlib.suppress(OSError, AttributeError):  # AttributeError: no process groups on Windows
+            os.killpg(pr.pid, sig)
+            return True
+
+    def drain():
+        while chunk := os.read(pr.stdout.fileno(), 1 << 16):
+            out.append(chunk)
+
+    out, note = [], ""
+    pr = subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, **kw)
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
     try:
-        out, err = pr.communicate(timeout=timeout)
-        return pr.returncode, out, err
+        code = pr.wait(timeout)
+        reader.join(2)
+        if not keep_bg:
+            kill(signal.SIGKILL)
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(OSError):
-            os.killpg(pr.pid, signal.SIGKILL)
-        try:
-            out, err = pr.communicate(timeout=10)
-        except subprocess.TimeoutExpired:  # a child left the group (setsid) and holds the pipe
-            pr.kill()
-            out, err = "", ""
-        return 124, out or "", (err or "") + f"\n[dpcli] timeout {timeout} s"
+        kill(signal.SIGKILL)
+        pr.kill()
+        pr.wait()
+        code, note = 124, f"\n{TIMED_OUT} {timeout} s"
+    reader.join(2)
+    if not reader.is_alive():  # else a process that left the group (setsid) still holds the pipe
+        pr.stdout.close()
+    return code, b"".join(out).decode(errors="replace").replace("\r\n", "\n") + note
 
 
 def now():

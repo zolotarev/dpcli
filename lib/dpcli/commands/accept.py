@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import agents, config, copies, gitx, reexec
 from ..journal import add_event, by_default, expect_arg, find_task, progress
-from ..util import CLI, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
+from ..util import CLI, TIMED_OUT, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
 from .jobs import job_start, qualify, tmux_args, tmux_opts
 
 
@@ -150,15 +150,29 @@ def run_check(c, cwd, logdir, idx, tid):
         safe = safe.encode()[:100].decode(errors="ignore") + "-" + hashlib.sha1(name.encode()).hexdigest()[:10]
     log = logdir / f"{safe}.log"  # by name: --only or a re-created check must not leave stale logs under other numbers
     t0 = time.time()
-    code, so, se = run_bash(cmd, c.get("timeout", 900), cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
-    out = so + ("\n" + se if se else "")
+    code, out = run_bash(cmd, c.get("timeout", 900), cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
     dur = time.time() - t0
     log.write_text(f"$ cd {wd}\n$ {cmd}\n[exit {code}, {dur:.0f} s]\n\n{out}")
-    ok, val = judge(exp, code, out) if code != 124 else (False, "timeout")
+    ok, val = judge(exp, code, out) if code != 124 else (False, "exit 124")
+    if code == 124 and TIMED_OUT in out[-60:]:  # else the command's own 124, e.g. lock --timeout
+        val = f"timeout {c.get('timeout', 900)} s (--check-timeout)"
     if not ok and "exit" in val and len(val) < 12:
         tail = [x for x in out.strip().splitlines() if x.strip()][-1:] or [""]
         val += " · " + short(tail[0], 60)
     return name, ok, val, str(log), dur
+
+
+ERR_LINE = re.compile(r"(?<!\b0 )(?:error|fail|exception|traceback)", re.I)
+
+
+def excerpt(log):
+    """Why a check failed, from its log: the first 3 error lines (numbered) and the last 10 lines. The first error is
+    often near the start, the summary at the end."""
+    lines = [x.rstrip("\r").rsplit("\r", 1)[-1].rstrip() for x in Path(log).read_text(errors="replace").split("\n")]
+    start = next((i for i, x in enumerate(lines) if x.startswith("[exit ")), 0) + 1  # after the header
+    body = [(i, x) for i, x in enumerate(lines[start:], start + 1) if x.strip()]
+    first = [f"  {i}: {short(x, 200)}" for i, x in body[:-10] if ERR_LINE.search(x)][:3]
+    return first + [f"  {short(x, 200)}" for _, x in body[-10:]]
 
 
 _NOTE = re.compile(r"\s+(?:—|–|-|\(|:)(?:\s|$)")
@@ -397,6 +411,11 @@ def cmd_accept(a):
         keys[c["name"]] = v["key"]
     sc_ok, sc_val = scope_check(card, cwd, mod)
     tests = changed_tests(card, cwd, mod)
+    failed = [r for r in res if not r[1] and r[3]] if a.dry else []  # the executor's run; the coordinator reads the table only
+    for name, _, _, log, _ in failed[:2]:
+        print(f"--- {name}: {rel(log)}", *excerpt(log), sep="\n")
+    if len(failed) > 2:
+        print(f"--- {len(failed) - 2} more failed, see their logs")
     w = max(len(r[0]) for r in res + [("changed-tests" if tests else "scope",)])
     for name, ok, val, log, dur in res:
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))

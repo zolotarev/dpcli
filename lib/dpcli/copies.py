@@ -172,8 +172,8 @@ def setup(path):
         env = dict(os.environ, DPCLI_COPY=str(path), DPCLI_MAIN_COPY=str(main),
                    DPCLI_BRANCH=gitx.git("branch", "--show-current", cwd=path))
         to = int(config.get("worktree.setup_timeout", 1800))
-        code, so, se = run_bash(str(cmd), to, cwd=path, env=env)
-        ok, tail = code == 0, (se.strip() or so.strip()).splitlines()[-3:]
+        code, out = run_bash(str(cmd), to, keep_bg=True, cwd=path, env=env)  # setup may start a dev server
+        ok, tail = code == 0, out.strip().splitlines()[-3:]
         lines.append(f"worktree.setup: {'ok' if ok else 'ERROR — ' + ' | '.join(tail)}")
         if not ok:
             lines.append(f"retry: .dpcli/dpcli copy setup {path}")

@@ -35,6 +35,11 @@ def qualify(name):
     return f"{tag}~{name}"
 
 
+def shell_line(cmd):
+    """A whole command line passed as one quoted argument ("a; b") runs through bash; as a program name it exits 127."""
+    return ["bash", "-c", cmd[0]] if len(cmd) == 1 and re.search(r"\s", cmd[0]) and not shutil.which(cmd[0]) else cmd
+
+
 def job_files(name):
     d = job_dir()
     return d / f"{name}.pid", d / f"{name}.log", d / f"{name}.rc"
@@ -219,7 +224,7 @@ def cmd_job(a):
     if a.action == "start":
         if not a.cmd or a.timeout is None:
             raise DpError(f"{CLI} job start <name> <timeout_s> <command…>")
-        cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
+        cmd = shell_line(a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd)
         if a.lock:
             cmd = [*reexec.self_cmd(), "lock", a.lock, short_name, "--", *cmd]
         job_start(a.name, a.timeout, cmd, tmux_opts(a))
@@ -262,7 +267,7 @@ def cmd_job(a):
         if rcf.exists():
             rc = int(rcf.read_text().strip() or 1)
             print(f"{a.name}: code {rc}")
-            print("\n".join(log.read_text(errors="replace").splitlines()[-20:]))
+            print("\n".join(log.read_text(errors="replace").splitlines()[-40 if rc else -20:]))
             sys.exit(rc)
         if not job_alive(pid):
             print(f"{a.name}: aborted (no exit code: stopped by job stop or killed)")
@@ -328,7 +333,7 @@ def cmd_lock(a):
     if "--" not in args or len(args) < 4 or args[0] not in ("cpu", "gpu"):
         raise DpError(usage)
     k = args.index("--")
-    head, cmd = args[:k], args[k + 1:]
+    head, cmd = args[:k], shell_line(args[k + 1:])
     if not cmd or len(head) < 2:
         raise DpError(usage)
     res, holder, timeout = head[0], head[1], None
@@ -340,7 +345,7 @@ def cmd_lock(a):
     tm = tmux_opts(tm_args)
     slots = lock_slots(res)
     deadline = time.time() + timeout if timeout else None
-    got = None
+    got, said = None, False
     while got is None:
         for lp in slots:
             f = open(lp, "a")
@@ -354,6 +359,14 @@ def cmd_lock(a):
             if deadline and time.time() > deadline:
                 print(f"lock {res}: timed out after {timeout} s waiting", file=sys.stderr)
                 sys.exit(124)
+            if not said:  # a silent wait looks like a hung command
+                said = True
+                try:
+                    who = json.loads(Path(str(slots[0]) + ".info").read_text())["holder"]
+                except (OSError, ValueError, KeyError):
+                    who = "another process"
+                print(f"lock {res}: waiting, held by {who}" + (f" (+{len(slots) - 1} more slots)" if len(slots) > 1 else ""),
+                      file=sys.stderr, flush=True)
             time.sleep(0.2)
     f, lp = got
     ip = Path(str(lp) + ".info")
