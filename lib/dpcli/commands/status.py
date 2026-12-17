@@ -57,6 +57,9 @@ def module_status(mod, home, a, lines):
 
 
 def cmd_status(a):
+    if a.html or a.serve is not None:
+        from .. import page
+        return page.serve(a.serve) if a.serve is not None else print(page.render(all_modules()), end="")
     if a.since:
         return status_since(a)
     mods = all_modules()
@@ -179,6 +182,9 @@ def register(sp):
     q.add_argument("module", nargs="?"); q.add_argument("--full", action="store_true", help="also closed tasks")
     q.add_argument("--stale", type=int, default=40, metavar="MIN", help="«quiet» threshold (40)")
     q.add_argument("--since", metavar="30m|2h|today", help="for a period: branch commits, events, new questions (all modules and copies)")
+    q.add_argument("--html", action="store_true", help="the whole project as one HTML page, to stdout")
+    q.add_argument("--serve", nargs="?", type=int, const=8377, metavar="PORT",
+                   help="that page on localhost (8377), refreshed while it is open")
     q.set_defaults(func=cmd_status)
 
     q = sp.add_parser("digest", help="basis for a diary entry: decisions, accepted tasks, plan edits, main branch commits")
