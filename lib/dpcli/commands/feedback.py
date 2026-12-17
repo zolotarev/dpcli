@@ -228,22 +228,23 @@ def claude_logs(root):  # every non-alphanumeric character of the path becomes "
     return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(root))
 
 
-def agent_usage(task_module, since=""):
+def agent_usage(task_module, since="", read=None):
     """({module: {role: [context tokens, agents], "tasks": {ID: tokens}}}, (main sessions' tokens, sessions, largest
     turn) | None) from Claude Code's logs of this project. An agent is dpcli's when its first message is a brief:
     "<ID> <type>: …", "Review <ID>: …", "Module <m>: …"."""
     import re
     from pathlib import Path
     from .. import gitx
+    read = read or _log_ctx
     root = gitx.main_worktree()
     base = claude_logs(root) if root else None
     out = {}
     have = base and base.is_dir()
-    main = [_log_ctx(f, since) for f in sorted(base.glob("*.jsonl"))] if have else []  # main sessions: not per module
+    main = [read(f, since) for f in sorted(base.glob("*.jsonl"))] if have else []  # main sessions: not per module
     main = [(ctx, peak) for _, ctx, peak in main if ctx]
     main = (sum(c for c, _ in main), len(main), max(p for _, p in main)) if main else None
     for f in sorted(base.glob("*/subagents/*.jsonl")) if have else []:
-        first, ctx, _ = _log_ctx(f, "")
+        first, ctx, _ = read(f, "")
         # English protocol, and the Russian one of older journals ("Ревью <ID>", "Модуль <m>:")
         m = re.match(r"\s*(?:(Review|Ревью) )?([A-Z]{2,4}-[A-Z]?\d+[a-z]?)\b|\s*(?:Module|Модуль) (\S+?):", first or "")
         if not m:
