@@ -1,1 +1,0 @@
-- Skills renamed so that every dpcli slash command starts with `dp-`: `harness-retro` → `dp-retro`, `start-to-do` → `dp-start-task`. `init` removes the old copies and warns about a project replacement in `.dpcli-local/skills/` left under an old name.

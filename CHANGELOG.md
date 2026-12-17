@@ -1,5 +1,8 @@
 # Changelog
 
+## 75
+- Skills renamed so that every dpcli slash command starts with `dp-`: `harness-retro` → `dp-retro`, `start-to-do` → `dp-start-task`. `init` removes the old copies and warns about a project replacement in `.dpcli-local/skills/` left under an old name.
+
 ## 74
 - Slash commands for the user: `/dp-status`, `/dp-questions`, `/dp-digest`, `/dp-deliver <module>`. They run the dpcli command and retell or continue it; agents never see them (`disable-model-invocation`), so they cost no context.
 
