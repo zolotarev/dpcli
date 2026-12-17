@@ -108,6 +108,18 @@ def dirty(path):
     return [f"{xy} {f}" for xy, f in status_entries(path, "--untracked-files=no")]
 
 
+def settle(path):
+    """dirty() without index noise: a pre-commit formatter leaves files `MM` whose content equals HEAD; git would refuse
+    to merge over them, so their index entries are reset. Real changes stay, staged or not."""
+    mm = [f for xy, f in status_entries(path, "--untracked-files=no") if xy == "MM"]
+    if mm:
+        r = gitr("--literal-pathspecs", "diff", "--name-only", "-z", "HEAD", "--", *mm, cwd=path)
+        same = [] if r.returncode else sorted(set(mm) - set(r.stdout.split("\0")))
+        if same:
+            gitr("--literal-pathspecs", "reset", "-q", "--", *same, cwd=path)
+    return dirty(path)
+
+
 def commit_paths(cwd, paths, msg):
     """git add <paths> && git commit -- <paths>; the index of other paths is untouched. → short hash."""
     r = gitr("add", "--", *map(str, paths), cwd=cwd)
@@ -126,7 +138,7 @@ def do_merge(path, src, msg, ff=True, trailers=None):
     jm = journal_commit(path)
     if jm:
         print(f"dpcli journal committed in {pretty(path)}: {', '.join(jm)}")
-    if dirty(path):
+    if settle(path):
         raise DpError(f"copy {pretty(path)} is dirty (changes in tracked files) — refusing")
     before = gitr("rev-parse", "HEAD", cwd=path).stdout.strip()
     args = (["merge", "--no-edit", "-m", msg] + (["-m", session_line()] if session_line() else [])

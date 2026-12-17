@@ -161,6 +161,16 @@ def run_check(c, cwd, logdir, idx, tid):
     return name, ok, val, str(log), dur
 
 
+def fail_tail(log, n=15):
+    """The last lines of a failed check's output, indented: the reason without a second command."""
+    out = Path(log).read_text(errors="replace").partition("\n\n")[2]  # after the header: cwd, command, exit code
+    lines = [x.rstrip() for x in out.splitlines() if x.strip()]
+    if len(lines) < 2:  # a single line is already in the result
+        return ""
+    head = [f"… last {n} of {len(lines)} lines"] if len(lines) > n else []
+    return "".join(f"    {short(x, 200)}\n" for x in head + lines[-n:])
+
+
 _NOTE = re.compile(r"\s+(?:—|–|-|\(|:)(?:\s|$)")
 
 
@@ -400,6 +410,8 @@ def cmd_accept(a):
     w = max(len(r[0]) for r in res + [("changed-tests" if tests else "scope",)])
     for name, ok, val, log, dur in res:
         print(f"{'PASS' if ok else 'FAIL'} {name:<{w}} {val}" + (f"  [{rel(log)}]" if log and (not ok or a.full) else ""))
+        if not ok and log:
+            print(fail_tail(log), end="")
     print(f"{'SKIP' if sc_ok is None else 'WARN' if sc_ok == 'warn' else 'PASS' if sc_ok else 'FAIL'} {'scope':<{w}} {sc_val}")
     if tests:
         tests = ", ".join(tests[:10]) + (f" … (+{len(tests) - 10})" if len(tests) > 10 else "")

@@ -1,0 +1,4 @@
+- `stats --tokens`, dp-retro `cost.py`: an answer logged by Claude Code as several lines counts once; the numbers were about twice too high, so don't compare them with older ones. `cost.py` also shows `re-billed`: context paid again because the prompt cache missed.
+- `merge`, `sync`, `deliver`: a file a pre-commit formatter left as `MM` with content equal to HEAD no longer makes the copy "dirty".
+- `accept`: a FAIL prints the last 15 lines of the check's output, not only a path to the log.
+- `job start`, `lock`: a whole command in one quoted argument runs as a shell line instead of failing with code 127.
