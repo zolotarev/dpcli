@@ -1,10 +1,13 @@
 """event, decide, log, inbox, questions, answer."""
 import argparse
+import json
 import os
+import sys
+from pathlib import Path
 
 from .. import context
 from ..journal import (EVENT_KINDS, ID_RE, add_event, all_modules, by_default, ensure_module, find_task, module_home,
-                       open_questions, progress, question_answers, resolve_target, running)
+                       open_questions, progress, qtext, question_answers, resolve_target, running)
 from ..util import CLI, DpError, age, append_jsonl, hm, locked, now, read_jsonl, short
 from .plan import DEFAULT_SECTION, plan_edit
 
@@ -29,7 +32,26 @@ def handover(mod, home):
             f"\"wave done; next: <IDs>\", journal commit, to main `{mod}: wave <n> done`")
 
 
+def ask_items(a):
+    """Questions of decide --ask: the text with --option, or --from FILE|- (a JSON list of "text" or {text, options, why, task})."""
+    if not a.from_:
+        return [{"text": a.text, **({"options": a.option} if a.option else {})}]
+    try:
+        raw = json.loads(sys.stdin.read() if a.from_ == "-" else Path(a.from_).read_text())
+    except (OSError, ValueError) as e:
+        raise DpError(f"--from {a.from_}: {e}")
+    out = [{"text": x} if isinstance(x, str) else x for x in raw] if isinstance(raw, list) else []
+    if not out or any(not isinstance(x, dict) or not x.get("text") or not isinstance(x.get("options", []), list) for x in out):
+        raise DpError('--from: a JSON list of "text" or {"text": …, "options": […], "why": …, "task": …}')
+    return [{k: x[k] for k in ("text", "options", "why", "task") if x.get(k)} for x in out]
+
+
 def cmd_decide(a):
+    if (a.from_ or a.option) and not a.ask or a.ask and a.answers:
+        raise DpError("--from and --option go with --ask, --answers without it")
+    if not (a.text or a.from_):
+        raise DpError(f'{CLI} decide <m> "text" [--ask [--option A --option B]] | --ask --from FILE|-')
+    asked = ask_items(a) if a.ask else []
     mods = all_modules()
     home = mods.get(a.module) or module_home(a.module)
     ensure_module(a.module, home)
@@ -46,15 +68,12 @@ def cmd_decide(a):
     if a.task:
         d["task"] = a.task
     with locked(home / "decisions.jsonl"):  # two asking at once must not both get Qn
-        if a.ask:
-            n = 1 + sum(1 for x in read_jsonl(home / "decisions.jsonl") if x.get("kind") == "question")
-            d.update({"kind": "question", "id": f"Q{n}"})
-        else:
-            d["kind"] = "decision"
-            if a.answers:
-                d["answers"] = a.answers
-        append_jsonl(home / "decisions.jsonl", d)
-    print(f"{a.module}: {d.get('id', 'decision')} recorded ({d['by']}){plan_note}" + (f"\n{progress(a.module, home)}" if a.ask else ""))
+        n = 1 + sum(1 for x in read_jsonl(home / "decisions.jsonl") if x.get("kind") == "question")
+        recs = [{**d, **x, "kind": "question", "id": f"Q{n + i}"} for i, x in enumerate(asked)] or \
+            [{**d, "kind": "decision", **({"answers": a.answers} if a.answers else {})}]
+        for r in recs:
+            append_jsonl(home / "decisions.jsonl", r)
+    print(f"{a.module}: {', '.join(r.get('id', 'decision') for r in recs)} recorded ({d['by']}){plan_note}" + (f"\n{progress(a.module, home)}" if a.ask else ""))
 
 
 def mark(e):
@@ -125,15 +144,15 @@ def cmd_inbox(a):
     reader = a.by or os.environ.get("DPCLI_ROLE") or "coordinator"
     stamp_p = home / f".read_{reader}"
     (new_decs, evs), mark = unread(stamp_p, home / "decisions.jsonl", home / "events.jsonl")
-    qtext = {d.get("id"): d.get("text", "") for d in read_jsonl(home / "decisions.jsonl") if d.get("kind") == "question"}
+    asked = {d.get("id"): d.get("text", "") for d in read_jsonl(home / "decisions.jsonl") if d.get("kind") == "question"}
     items = []
     for d in new_decs:
         if d.get("by") == reader:
             continue
         if d.get("kind") == "question":
-            what = f"question {d['id']}: {d['text']}"
+            what = f"question {d['id']}: {qtext(d)}"
         elif d.get("answers"):
-            what = f"answer to {d['answers']} «{short(qtext.get(d['answers'], ''), 60)}»: {d['text']}"
+            what = f"answer to {d['answers']} «{short(asked.get(d['answers'], ''), 60)}»: {d['text']}"
         else:
             what = f"decision: {d['text']}"
         items.append((d["t"], f"{what}" + (f" — {d['why']}" if d.get("why") else "") + f" ({d.get('by', '-')})"))
@@ -181,7 +200,7 @@ def cmd_questions(a):
         if not (a.all or a.module):
             for q in open_questions(h):
                 n += 1
-                print(f"{q['id']} [{m}] ({age(q['t'])}): {short(q['text'], lim)}")
+                print(f"{q['id']} [{m}] ({age(q['t'])}): {short(qtext(q), lim)}")
             continue
         ans = question_answers(h)
         for q in read_jsonl(h / "decisions.jsonl"):
@@ -189,7 +208,7 @@ def cmd_questions(a):
                 continue
             n += 1
             d = ans.get(q.get("id"))
-            print(f"{q['id']} [{m}] ({age(q['t'])}) {'✓' if d else '?'} {short(q['text'], lim)}"
+            print(f"{q['id']} [{m}] ({age(q['t'])}) {'✓' if d else '?'} {short(qtext(q), lim)}"
                   + (f"\n    → {short(d['text'], lim)} ({d.get('by', '-')}, {hm(d['t'])})" if d else ""))
     if not n:
         print("no open questions" if not (a.all or a.module) else "no questions")
@@ -198,6 +217,11 @@ def cmd_questions(a):
 def cmd_answer(a):
     mod, home, q = find_open_question(a.qid, a.module)
     d = {"t": now(), "by": a.by or "user", "kind": "decision", "text": a.text, "answers": q["id"]}
+    opts = q.get("options") or []
+    if opts and a.text.strip().isdigit():
+        if not 1 <= int(a.text) <= len(opts):
+            raise DpError(f"{q['id']}: an option 1–{len(opts)}, or the answer's text")
+        d.update(option=int(a.text), text=opts[int(a.text) - 1])
     append_jsonl(home / "decisions.jsonl", d)
     print(f"{mod}: answer to {q['id']} recorded ({d['by']}) → {CLI} inbox {mod}")
 
@@ -209,9 +233,11 @@ def register(sp):
     q.set_defaults(func=cmd_event)
 
     q = sp.add_parser("decide", help="decision (or --ask: question to the user) in decisions.jsonl")
-    q.add_argument("module"); q.add_argument("text")
+    q.add_argument("module"); q.add_argument("text", nargs="?")
     q.add_argument("--by", help="user|coordinator|main"); q.add_argument("--why"); q.add_argument("--task")
     q.add_argument("--ask", action="store_true", help="open a question (gate) → Qn")
+    q.add_argument("--option", action="append", metavar="TEXT", help="with --ask: an answer option (answer <Qn> <number>)")
+    q.add_argument("--from", dest="from_", metavar="FILE|-", help='with --ask: several questions, a JSON list of "text" or {text, options, why, task}')
     q.add_argument("--answers", metavar="Qn", help="closes the question")
     q.add_argument("--plan", nargs="?", const=DEFAULT_SECTION, metavar="SECTION",
                    help=f"append «- **decision** (date) — why» to a plan section (no value — «{DEFAULT_SECTION}»)")
@@ -238,5 +264,5 @@ def register(sp):
     q.set_defaults(func=cmd_questions)
 
     q = sp.add_parser("answer", help="user's answer to question Qn (lands in the module inbox)")
-    q.add_argument("qid", metavar="Qn|module/Qn"); q.add_argument("text"); q.add_argument("--module"); q.add_argument("--by")
+    q.add_argument("qid", metavar="Qn|module/Qn"); q.add_argument("text", help="the answer, or an option's number"); q.add_argument("--module"); q.add_argument("--by")
     q.set_defaults(func=cmd_answer)

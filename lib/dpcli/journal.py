@@ -285,6 +285,11 @@ def open_questions(home):
     return [q for q in decs if q.get("kind") == "question" and q.get("id") not in answered]
 
 
+def qtext(q):
+    """A question with its options, answered by number."""
+    return q.get("text", "") + "".join(f"  {i}) {o}" for i, o in enumerate(q.get("options") or [], 1))
+
+
 def question_answers(home):
     """{Qn: latest answer (decisions entry)}."""
     return {d["answers"]: d for d in read_jsonl(home / "decisions.jsonl") if d.get("answers")}
