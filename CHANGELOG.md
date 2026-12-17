@@ -1,5 +1,11 @@
 # Changelog
 
+## 85
+- Review remarks are not lost: a `major` remark of an accepting review stays open until `review <ID> --resolve <n> "<task ID | commit | why not>"`; `status` lists open ones, `deliver` refuses (`--force` overrides). Reviews recorded earlier do not block.
+- `checks.always`: checks added to every card (linter, types, secret scan).
+- `task new|set` warns when a `scope`/`dont_touch` entry matches no file of the base and when an unfinished task has the same files in its scope.
+- `accept --baseline`/`proves`: a kept result whose log was cleaned up is run again instead of a crash; `proves` without changes of the task says `SKIP`.
+
 ## 84
 - `accept --baseline`: runs the failed checks on the code before the task too and says which failures are new and which the base already has (error lines are compared; the verdict stays).
 - `task new|set --proves NAME`: `accept` also runs that check with the task's tests on the old code; `WARN proves` when it passes there, so the tests prove nothing.
