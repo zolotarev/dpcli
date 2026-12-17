@@ -1,5 +1,8 @@
 # Changelog
 
+## 88
+- `status --serve [PORT]`: a read-only page of the whole project on localhost, refreshed every 12 s: modules, tasks by stage, stuck ones, questions to you, stage times, tokens. Built only when a browser asks, so journal commands cost nothing. `status --html` prints it once.
+
 ## 87
 - `accept` runs the quickest checks first (by the last run) and stops at the first FAIL; checks that did not run are listed as `NOT RUN` and never count as passed. `--all` (implied by `--baseline`) runs every check. Checks of a card must not depend on each other's order.
 - `accept --only` with any wrong name is refused with the card's check names; a wrong name next to a right one was ignored silently.
