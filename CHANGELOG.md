@@ -1,5 +1,10 @@
 # Changelog
 
+## 80
+- `accept`: a passing result is reused after the merge too — the module journal no longer counts as changed code; the event records `reused`.
+- Executors merge the fresh module branch (`task sync`) before the final check, so what is checked is what gets merged; coordinators start the next ready task without waiting for the wave.
+- Progress line after every step (`event`, `accept`, `decide --ask`), forwarded by the coordinator; `stats` shows median minutes per stage and the share of reused checks.
+
 ## 79
 - `update --pin` refuses anything but `vN` (`--pin 70` reported success and froze nothing).
 - `accept`: `WARN changed-tests` ignores line-end changes, including a line added after a last line without a newline.
