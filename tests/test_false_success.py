@@ -94,6 +94,11 @@ class FalseSuccess(unittest.TestCase):
         (tc / "tests/t.sh").write_text("true\n")
         self.assertIn("WARN changed-tests", self.ok("accept", tid, "--dry"))
 
+    def test_grown_test_is_not_named(self):
+        tid, tc = self.task()
+        self.write(tc, "tests/t.sh", "grep -q good src.txt\ngrep -q more src.txt\n")
+        self.assertNotIn("changed-tests", self.ok("accept", tid))
+
     def test_new_or_merged_in_tests_are_not_named(self):
         tid, tc = self.task()
         self.write(tc, "tests/new.sh")

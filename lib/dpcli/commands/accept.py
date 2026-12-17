@@ -275,17 +275,19 @@ TEST_PATH = re.compile(r"(^|[/._-])(tests?|specs?|conftest)([/._-]|$)|[a-z0-9](T
 
 
 def changed_tests(card, cwd, mod):
-    """Test files of the card's base that the task itself modified, deleted or renamed: a check may pass because of it."""
+    """Test files of the card's base where the task itself removed or rewrote lines (deleted, renamed): a check may pass
+    because of it. shortcut: added lines alone (a skip marker) are not seen; match the markers if that shows up."""
     br, base = card.get("branch"), card.get("base") or config.module_branch(mod)
     if gitx.git("branch", "--show-current", cwd=cwd) != br:
         if card.get("copy") and Path(card["copy"]).expanduser().is_dir():
             return []  # not the task's work
         base = "HEAD"  # --no-copy: the work is the uncommitted changes
-    diff = ("-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", "--diff-filter=MDT", "-z")
-    old = gitx.git(*diff, gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD", cwd=cwd).split("\0")
+    diff = ("-c", "core.quotepath=off", "diff", "--no-renames", "--diff-filter=MDT", "-z")
+    stat = gitx.git(*diff, "--numstat", gitx.git("merge-base", base, "HEAD", cwd=cwd) or "HEAD", cwd=cwd).split("\0")
+    old = {x[2] for x in (r.split("\t", 2) for r in stat) if len(x) == 3 and x[1] != "0"}  # added, removed, path
     own = gitx.git("-c", "core.quotepath=off", "log", "--first-parent", "--no-merges", "--no-renames", "--format=",
-                   "--name-only", "-z", f"{base}..HEAD", cwd=cwd).split("\0") + gitx.git(*diff, "HEAD", cwd=cwd).split("\0")
-    return sorted(f for f in set(old) & {x.strip("\n") for x in own} if TEST_PATH.search(f))
+                   "--name-only", "-z", f"{base}..HEAD", cwd=cwd).split("\0") + gitx.git(*diff, "--name-only", "HEAD", cwd=cwd).split("\0")
+    return sorted(f for f in old & {x.strip("\n") for x in own} if TEST_PATH.search(f))
 
 
 def accept_bg(a, cwd, logdir):
