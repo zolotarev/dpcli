@@ -1,4 +1,6 @@
 """The coordinator's progress line: one ready line after every step, forwarded to the main session as is."""
+import json
+import re
 import unittest
 
 from helpers import Project
@@ -30,6 +32,20 @@ class Progress(unittest.TestCase):
     def test_no_line_for_notes_and_dry_runs(self):
         for args in (("event", "AA-1", "note", "--note", "x"), ("event", "aa", "note", "--note", "x"), ("accept", "AA-1", "--dry")):
             self.assertNotIn("cards merged", self.p.ok(*args))
+
+    def test_tokens_of_the_module_and_its_tasks(self):
+        d = self.p.tmp / "home" / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.p.root)) / "s" / "subagents"
+        d.mkdir(parents=True)
+        turn = json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 3_000_000}}})
+        log = d / "agent-1.jsonl"
+        log.write_text(json.dumps({"type": "user", "message": {"content": "AA-1 dp-writer: T"}}) + "\n" + turn + "\n" + turn)
+        self.assertEqual(self.last("event", "AA-1", "started"), "aa: 0/4 cards merged · AA-1 started · 3 not started · 3M tokens")
+        with log.open("a") as f:  # the line being written is counted once whole
+            f.write("\n")
+        self.assertTrue(self.last("event", "AA-2", "started").endswith(" · 6M tokens"))
+        st = self.p.ok("status")
+        self.assertIn("| 6M tokens", st.splitlines()[0])
+        self.assertRegex(st, r"AA-1 started .* 6M tokens")
 
 
 if __name__ == "__main__":

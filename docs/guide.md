@@ -88,7 +88,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 ## Progress
 
-`event` (except `note`), `accept` (except `--dry`) and `decide --ask` end with one line about the module: `payments: 3/8 cards merged · PY-4 checked, PY-5 started · 2 not started · gate Q2`. Cancelled cards are not counted. The coordinator sends it to the main session after every step, and you see it in the chat.
+`event` (except `note`), `accept` (except `--dry`) and `decide --ask` end with one line about the module: `payments: 3/8 cards merged · PY-4 checked, PY-5 started · 2 not started · gate Q2 · 12M tokens`. Cancelled cards are not counted; tokens — the context its agents took (Claude Code's logs, read only as they grow), absent without logs. `status` shows them per module and task. The coordinator sends it to the main session after every step, and you see it in the chat.
 
 **Status page.** `.dpcli/dpcli status --serve [PORT]` shows the whole project at `http://localhost:8377/`: questions to you, modules with their tasks by stage, stuck ones (no events for 40 min, counted in the browser; unlike `status`, commits are not looked at), stage times, tokens (Claude Code's logs). It listens on localhost only and changes nothing; VS Code forwards the port from a remote machine. An open page refreshes every 12 s and is built on each request, so journal commands do not pay for it. In the background: `.dpcli/dpcli job start status-page 604800 .dpcli/dpcli status --serve`, stop — `job stop status-page`. `status --html > FILE` — the same page once. Token totals per log are kept in `~/.cache/dpcli/<project>/usage.json`.
 

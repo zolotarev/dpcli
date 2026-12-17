@@ -7,9 +7,9 @@ import threading
 from html import escape
 
 from . import config, gitx, reexec
-from .commands.feedback import _log_ctx, _m, agent_usage, stages
+from .commands.feedback import _m, stages, usage
 from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
-from .util import CLI, DpError, read_json, read_jsonl, short, write_json
+from .util import CLI, DpError, read_json, read_jsonl, short
 
 STALE_MIN = 40
 CSS = """:root{color-scheme:light dark;--dim:light-dark(#666,#999);--line:light-dark(#ddd,#444);--warn:light-dark(#b00020,#ff8a80)}
@@ -38,31 +38,6 @@ def ago(t, live=False):
     except (TypeError, ValueError):
         return ""
     return f'<span data-t="{ms}"{" data-live" if live else ""}>{escape(t)}</span>'
-
-
-def usage(mods):
-    """agent_usage with the totals of unchanged logs kept: they reach hundreds of MB and the page asks every 12 s.
-    shortcut: a log that grew is read whole; read from the old end if a build gets slow."""
-    path = config.expand("~/.cache/dpcli/{project}/usage.json")
-    try:
-        old = read_json(path) or {}
-    except DpError:
-        old = {}
-    new = {}
-
-    def read(f, since):
-        st = f.stat()
-        key = [st.st_size, st.st_mtime_ns]
-        hit = old.get(str(f))
-        if not hit or hit[0] != key:
-            first, ctx, peak = _log_ctx(f, since)
-            hit = [key, [(first or "")[:200], ctx, peak]]
-        new[str(f)] = hit
-        return hit[1]
-    out = agent_usage({t: m for m, h in mods.items() for t in task_cards(h)}, read=read)
-    if new != old:
-        write_json(path, new)
-    return out
 
 
 def module_html(mod, home, use):
