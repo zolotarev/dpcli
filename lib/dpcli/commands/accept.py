@@ -592,12 +592,12 @@ def cmd_accept(a):
         if name in reused_names:  # reused: its record, possibly from the task copy's store
             store[name] = old[name]
             continue
-        store[name] = {"ok": ok, "val": val, "t": now(), "head": head, "tree": clean, "key": keys.get(name), "dur": round(dur)}
+        store[name] = {"ok": ok, "val": val, "t": now(), "head": clean and head, "tree": clean, "key": keys.get(name), "dur": round(dur)}
     for name in not_run:  # an older result, maybe of other uncommitted work: only its duration is of use
         if name in store:
             store[name].update(head=None, tree=None)
     write_json(resf, store)
-    cur = {n: store[n] for n in allnames if n in store and (store[n].get("tree") or store[n].get("head")) in (tree, head)}
+    cur = {n: store[n] for n in allnames if n in {r[0] for r in res} or n in store and (store[n].get("tree") or store[n].get("head")) in (tree, head)}
     n_ok = sum(1 for v in cur.values() if v["ok"])
     if a.only or len(cur) + len(not_run) < len(allnames):
         gaps = [f"{n}={'FAIL' if n in cur else ('stale' if n in store else 'not run')}"

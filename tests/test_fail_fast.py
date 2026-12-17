@@ -101,6 +101,17 @@ class FailFast(unittest.TestCase):
         code, out, ran = self.accept("--dry")
         self.assertEqual((code, ran), (1, ["a"]), out)
 
+    def test_result_of_uncommitted_work_does_not_count_later(self):
+        self.task(a="test -f wip.txt", b="true")
+        (self.tc / "wip.txt").write_text("x")
+        code, out, _ = self.accept("--only", "a")
+        self.assertEqual(code, 0, out)
+        (self.tc / "wip.txt").unlink()  # clean again, same commit: a's PASS was of other code
+        code, out, _ = self.accept("--only", "b")
+        self.assertEqual(code, 0, out)
+        self.assertIn("missing: a=stale", out)
+        self.assertEqual(self.note()["ev"], "checked")
+
     def test_only_with_a_wrong_name(self):
         self.task(a="true", b="true")
         code, out, err = self.p.run("accept", "AA-1", "--only", "a", "--only", "typo", cwd=self.mc)
