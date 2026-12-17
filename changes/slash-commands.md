@@ -1,0 +1,1 @@
+- Slash commands for the user: `/dp-status`, `/dp-questions`, `/dp-digest`, `/dp-deliver <module>`. They run the dpcli command and retell or continue it; agents never see them (`disable-model-invocation`), so they cost no context.
