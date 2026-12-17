@@ -72,6 +72,18 @@ Exact flags: `.dpcli/dpcli init -h`.
 
 After `init`, commit the result (only the main session commits).
 
+## Slash commands
+
+Typed by the user in Claude Code; arguments go to the dpcli command as is. Agents do not see them.
+
+| Command | Does |
+|---|---|
+| `/dp-status [module] [--full] [--since today]` | tasks in progress, stalls, what waits for you |
+| `/dp-questions [--module m]` | open questions with options; your answers are recorded |
+| `/dp-digest [--since 2h\|1d\|DATE]` | decisions, accepted tasks and commits of the period |
+| `/dp-deliver <module>` | delivers a finished module (typing it is your approval) or says what is still open |
+| `/harness-retro` | process review: clusters frictions, applies improvements |
+
 ## Project layer
 
 `.dpcli-local/` (config key `local_dir`) is committed with the project and rendered by `init` on top of the distribution, so updating `.dpcli` never overwrites project changes:
