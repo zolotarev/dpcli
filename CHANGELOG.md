@@ -1,5 +1,8 @@
 # Changelog
 
+## 77
+- Slash commands `/dp-update` (update dpcli, what is new) and `/dp-help [question]` (how to work with dpcli in the chat).
+
 ## 76
 - `accept`: `WARN changed-tests` only for existing tests where the task removed or rewrote lines (deleted, renamed); a test that only grew no longer calls a reviewer.
 

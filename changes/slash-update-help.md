@@ -1,1 +1,0 @@
-- Slash commands `/dp-update` (update dpcli, what is new) and `/dp-help [question]` (how to work with dpcli in the chat).
