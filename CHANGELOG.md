@@ -1,5 +1,8 @@
 # Changelog
 
+## 94
+- `limits.task_minutes` / `limits.task_tokens` (off by default): an unfinished task past one is flagged `⚠ over limit: <ID> …` in the progress line, `status` and the status page; nothing is stopped.
+
 ## 93
 - The progress line ends with the tokens the module's agents took (`· 12M tokens`), `status` shows them per module and task; Claude Code's logs are read only as they grow, a line still being written waits for the next read.
 
