@@ -40,6 +40,15 @@ def ago(t, live=False):
     return f'<span data-t="{ms}"{" data-live" if live else ""}>{escape(t)}</span>'
 
 
+def commit(br):
+    """Cell with the task branch's last commit, as status shows it: executors commit between journal events."""
+    last = gitx.git("log", "-1", "--format=%h %ct", br, "--") if br else ""
+    if not last:
+        return ""
+    h, ts = last.split()
+    return f"{escape(h)} {ago(dt.datetime.fromtimestamp(int(ts)).isoformat())}"
+
+
 def module_state(home):
     """(cards, states with unstarted cards, done: merged or cancelled)."""
     cards, st = task_cards(home), task_states(home)
@@ -124,7 +133,7 @@ def module_html(mod, home, use, state):
         live = t not in done and s["status"] != "created"
         note = f'<br><span class="dim">{escape(short(s["note"], 200))}</span>' if s.get("note") and s["status"] == "blocked" else ""
         cells = (escape(t), escape((cards.get(t) or {}).get("title") or "") + note, escape(f"{stage} {s.get('rev') or ''}"),
-                 ago(s["last_t"], live), _m(tok) if tok else "")
+                 ago(s["last_t"], live), commit((cards.get(t) or {}).get("branch")), _m(tok) if tok else "")
         rows += "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>\n"
     roles = " · ".join(f"{r} {_m(use[r][0])} ({use[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in use)
     info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else ""]
@@ -132,7 +141,7 @@ def module_html(mod, home, use, state):
     k, c = merged(st)
     head = f"<b>{escape(mod)}</b> <progress value={k} max={c or 1}></progress> {k}/{c} " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))
     body = (f'<p class="warn">{escape(warn)}</p>' if warn else "") + f'<p class="dim">{escape(" | ".join(x for x in info if x))}</p>' + (
-        f"<table><tr><th>task<th>title<th>stage<th>last event<th>tokens</tr>\n{rows}</table>" if rows else "")
+        f"<table><tr><th>task<th>title<th>stage<th>last event<th>last commit<th>tokens</tr>\n{rows}</table>" if rows else "")
     if len(done) < len(st) or qs:
         return True, f"<section><h2>{head}</h2>{body}</section>\n"
     return False, f'<details id="m-{escape(mod)}"><summary>{head}</summary>{body}</details>\n'

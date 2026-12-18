@@ -39,6 +39,16 @@ class Page(unittest.TestCase):
         self.assertEqual(self.p.ok("status"), before)
         self.assertNotIn("html", subprocess.run(["git", "status", "--short"], cwd=self.p.root, capture_output=True, text=True).stdout)
 
+    def test_task_branch_last_commit_shown_as_status_does(self):
+        # an executor commits without journal events: the page must show that work, as status does
+        c = self.p.copies / "proj" / "aa-AA-1"
+        (c / "work.txt").write_text("x")
+        self.p.commit_all("work", cwd=c)
+        h = subprocess.run(["git", "log", "-1", "--format=%h"], cwd=c, capture_output=True, text=True).stdout.strip()
+        self.assertIn(f"aa/AA-1 {h} ", self.p.ok("status", "aa"))
+        self.assertRegex(next(x for x in self.p.ok("status", "--html").splitlines() if "AA-1" in x),
+                         rf'<td>{h} <span data-t="\d{{13}}"')
+
     def test_not_started_is_not_stuck_and_a_finished_module_is_folded(self):
         self.p.ok("task", "new", "aa", "--type", "dp-writer", "--title", "later", "--goal", "g", "--scope", ".", cwd=self.copy("aa"))
         self.p.ok("event", "AA-1", "merged", cwd=self.copy("aa"))
