@@ -273,7 +273,7 @@ def progress(mod, home):
     active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
     qs = ", ".join(q["id"] for q in open_questions(home))
     from .commands.feedback import module_tokens, over_limit, safe_usage
-    use = safe_usage({mod: home}).get(mod, {})
+    use = safe_usage({mod: home})[0].get(mod, {})
     tok, warn = module_tokens(use), over_limit(st, use)
     return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
                       + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])

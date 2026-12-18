@@ -4,7 +4,7 @@ import unittest
 
 from helpers import DIST, Project
 
-ARGS = {"dp-status": "aa --since today", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa",
+ARGS = {"dp-status": "aa", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa",
         "dp-update": "--check"}
 
 
@@ -24,7 +24,7 @@ class SlashCommands(unittest.TestCase):
             self.assertNotIn("{{", text, name)
             cmd = re.search(r"^!`\.dpcli/dpcli (.+?) \$ARGUMENTS( --dry)?", text, re.M)
             self.assertNotIn("$", cmd[1], name)  # Claude Code refuses shell expansions in an injected command
-            p.ok(cmd[1], *args.split(), *(cmd[2] or "").split())
+            p.ok(*cmd[1].split(), *args.split(), *(cmd[2] or "").split())
 
     def test_help_names_every_user_command(self):
         text = (DIST / "skills/dp-help/SKILL.md").read_text(encoding="utf-8")
