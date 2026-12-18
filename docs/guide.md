@@ -68,6 +68,8 @@ Without a submodule — copy the repository contents (without `tests/`, `.git`) 
 - `--dry-run` — show what would be done;
 - `--json` | `--yaml` — config format if one is created (default `dpcli.yml`).
 
+Hooks in `.claude/settings.json` (added once, each fails open when `.dpcli` is missing): `SessionStart` — `update --auto`; `UserPromptSubmit` — `hooks/context_guard.py` (the main session's context over the limit → a hint to start a fresh one); `SubagentStop` — `hooks/stop_guard.py`: an executor (first message is a task brief) stopping with neither a `reported`/`blocked` event nor commits on its task branch is sent back once with the command (`report <ID>` or `event <ID> blocked --note …`); reviewers, coordinators and other agents, a second stop in a row and any error stop freely.
+
 Exact flags: `.dpcli/dpcli init -h`.
 
 After `init`, commit the result (only the main session commits).
@@ -88,7 +90,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 ## Progress
 
-`event` (except `note`), `accept` (except `--dry`) and `decide --ask` end with one line about the module: `payments: 3/8 cards merged · PY-4 checked, PY-5 started · 2 not started · gate Q2 · 12M tokens`. Cancelled cards are not counted; tokens — the context its agents took (Claude Code's logs, read only as they grow), absent without logs. `status` shows them per module and task. `limits.task_minutes` / `limits.task_tokens` (off by default) add `⚠ over limit: PY-5 9.1M tokens, PY-6 140 min` for unfinished tasks past them; the work goes on, the coordinator decides. Minutes are wall time since the task's first event after `created`, waiting for a review or a gate included. The coordinator sends it to the main session after every step, and you see it in the chat.
+`event` (except `note`), `accept` (except `--dry`) and `decide --ask` end with one line about the module: `payments: 3/8 cards merged · PY-4 checked, PY-5 started · 2 not started · ready PY-6 · gate Q2 · 12M tokens`; `ready` (also in `status`, `status --md` and the page, when the module uses `after`) — cards not started whose `after` tasks are merged. Cancelled cards are not counted; tokens — the context its agents took (Claude Code's logs, read only as they grow), absent without logs. `status` shows them per module and task. `limits.task_minutes` / `limits.task_tokens` (off by default) add `⚠ over limit: PY-5 9.1M tokens, PY-6 140 min` for unfinished tasks past them; the work goes on, the coordinator decides. From the `limits.rework_rounds`-th rework verdict of a task on (default 3, 0 — off), `review` and the progress line add `⚠ PY-5 rework round 3: a fresh executor, or ask the user (decide --ask)` until the task is accepted. Minutes are wall time since the task's first event after `created`, waiting for a review or a gate included. The coordinator sends it to the main session after every step, and you see it in the chat.
 
 **Summary.** `status --md [module]` — what `/dp-status` shows as is: progress bars, questions to you, unfinished tasks per active module (idle, tokens, `⚠ over limit`), finished modules in one line, and **Next** — one step with its reason, computed by dpcli (a question → a quiet task → a task over a limit → nothing for you). Unreadable logs are said (`Tokens: unknown (…)`), not hidden. The status page shows the same.
 
@@ -153,6 +155,8 @@ It also checks the PRs and issues this project sent with `contribute`: merged �
 - `language` — `text` (language agents write in for people: replies, reports, journal, plans, docs) and `commits` (language of commit messages); codes `en`, `ru`, `de`, …; CLI output is always English;
 - `roles` — roles of the project's own agents: `{name: {role: coordinator|executor|reviewer|status, review: bool}}`; the agent registry = `agents_dir` + `.claude/agents` with `dpcli_role` in frontmatter + `roles` (overrides); view with `dpcli agents`;
 - `docs` (`extra`, `exclude`, `types`, `statuses`, `max_kb`, `max_kb_mode`, `summary_max`, `registries`).
+
+**Notifications.** With `notify.url` set (empty by default — off), `decide --ask` and the `merged` event of a module's last card POST one short text to it (`<project>/<module>: Q3 waits for you`, `<project>/<module>: all cards merged`), timeout 5 s; an ntfy.sh topic URL (`https://ntfy.sh/<topic>`) pushes it to a phone. A failed send prints one line to stderr and never fails the command.
 
 ## Agents
 
@@ -231,7 +235,7 @@ Help for any subcommand — `.dpcli/dpcli <command> -h`. Event author — `--by`
 .dpcli/dpcli module init <module> [--plan P] [--contracts C] [--branch B] [--copy C] [--code PY] [--area A] [--legacy PATH]   # journal only (--area — set/change)
 .dpcli/dpcli sync <module|branch> [-m M] [--trailer T]          # merge the module base (feature branch) into the module branch (in its copy)
 .dpcli/dpcli merge <branch|module> [--into BRANCH] [--push] [--no-index] [-m M] [--trailer T]   # --no-ff in the target's copy; default target: task → module branch, module → its base; warns about a task not accepted or changed after its review/accept
-.dpcli/dpcli deliver <module> [--into BRANCH] [-m M] [--force] [--dry]   # delivery: squash the module branch, journal → md
+.dpcli/dpcli deliver <module> [--into BRANCH] [-m M] [--force] [--no-review] [--dry]   # delivery: squash the module branch, journal → md
 .dpcli/dpcli deliver <module> --in-place [--dry]                      # journal already in the current branch: collapse to md
 .dpcli/dpcli deliver <module> --rerender [--from REF] [--area A] [--dry]   # delivered module: md regenerated from the journal at REF, no commit
 .dpcli/dpcli gc [BRANCH|MODULE …] [--remove]                    # copies and branches already merged into main
@@ -265,6 +269,7 @@ Task ID: `<CODE>-[stage]<n>[letter]` (`PY-7`, `PY-7a`, `PY-P8`); CODE is the mod
     [--test FILTER] [--check NAME CMD EXPECT] [--proves NAME] [--from card.json|-] [--no-copy] [--force]
 .dpcli/dpcli task show <ID> [--json] [--full] [--diff]
 .dpcli/dpcli task brief <ID> [--review]   # ready-made message for the executor (reviewer) — send as is
+.dpcli/dpcli task brief <module> --review # final module review: package <log_dir>/<module>/review.md (plan sections, tasks, diff stat against the base) + the reviewer brief
 .dpcli/dpcli agents                       # agent registry: name, role, review, source (dpcli|project|config), model
 .dpcli/dpcli task set <ID> field=value field+=item field-=item [--check NAME CMD EXPECT] [--proves NAME] [--test F] [--drop-check NAME] [--contract NAME@VERSION]
 .dpcli/dpcli task note <ID> "rule or note"   # addendum to an issued task (visible in task show and inbox <ID>)
@@ -274,6 +279,8 @@ Task ID: `<CODE>-[stage]<n>[letter]` (`PY-7`, `PY-7a`, `PY-P8`); CODE is the mod
 The card (`<plan_dir>/<module>/tasks/<ID>.json`) is plain JSON: `id, module, type, title, goal, plan_ref, contracts[], copy, branch, base, scope[], dont_touch[], accept[], report_extra[], notes`; it can be edited by hand. A contract `<name>.Cx` with another module's name (`billing.C5`) points in `task show` to `<contracts_dir>/<name>.md`, not to the current module's contracts file. `task set` order: `--drop-check` first, then `--check`/`--test` (replace a check in one call); a value is JSON or a string, and for list fields a string is a comma-separated list.
 
 `task brief` refuses (exit 1, list of what is missing) if the card has no `goal`, no `scope` or no checks at all — the card is not ready to be issued; `task new` warns about such gaps. `task new` and `task set` also warn when a `scope` or `dont_touch` entry matches no file of the base (a typo, or a new file) and when an unfinished task of any module has the same files in its scope. A check's `EXPECT` is parsed immediately in `task new`/`task set` (invalid — refusal).
+
+`task new --after ID` (repeatable; `task set <ID> after+=ID`) makes a card wait: `task brief` refuses while a task in its `after` has no `merged` event, naming the blockers and `status <module>`. Cards without `after` behave as before.
 
 An acceptance check is `{name, cmd, expect, cwd?, timeout?}` or `{name, tests: "<filter>"}` (command from `checks.tests`). `EXPECT`:
 
@@ -307,7 +314,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 ```
 .dpcli/dpcli accept <ID> [--only NAME] [--all] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
 .dpcli/dpcli report <ID> [file|-]  |  report <ID> --show [--full]  |  report --template [ID]
-.dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review <ID> --resolve <n> "<task ID | commit | why not>"  |  review --template
+.dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review <ID> --resolve <n> "<task ID | commit | why not>"  |  review --template  |  review <module> --verdict …
 ```
 
 `accept` prints a `PASS/FAIL name value` table, with the first error lines (numbered as in the log), the last 15 lines of the output and the log path (`checks.log_dir/<ID>/`) for FAIL. All PASS → event `accepted`, otherwise `checked` with the result. For types with `dpcli_review: true`, PASS → `checked` (awaits review; `--no-review` — `accepted` right away; `--here` after a merge does not wait for review). The quickest checks go first (by the last run; without history — after them, in the card's order), so checks must not depend on each other. At the first FAIL no more are started (with `-j` the running ones finish): `NOT RUN 2: …` names them, they never count as passed; `--all` runs every check, `--baseline` implies it. `--dry` — trial run without an event; `--only` — one check (a summary of all at the end); `--bg` — via `job` (long checks), wait with `.dpcli/dpcli job wait dp-accept-<ID> <sec>`.
@@ -329,6 +336,8 @@ Report (`report --template`): `status` (done|partial|blocked|failed), `summary`,
 Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (≤ 7) `{file, line, severity: blocker|major|minor, what, fix}`, `rerun[{name, value, pass}]`. A blocker with accept is an error.
 
 A `major` remark of an accepting review stays open until `review <ID> --resolve <n> "…"` says what became of it (a task ID — checked to exist, a commit, or why it is not done). `status` lists open remarks, `deliver` refuses while there is one (`--force` — delivers as is, the remark goes into `summary.md` as open). The latest review of a task counts; reviews recorded before this rule do not block.
+
+Final module review: once the last card is merged, `task brief <module> --review` → a fresh `dp-reviewer` over the whole module diff → `review <module> --verdict accept|rework` (a module event; the file is `<plan_dir>/<module>/review.json`, no remarks to resolve: rework issues become tasks). `deliver` refuses until the latest module review after the last `merged` event is `accept`; `--no-review` skips the check.
 
 ### Plan, status, journal
 

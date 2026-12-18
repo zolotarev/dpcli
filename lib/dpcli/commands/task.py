@@ -7,14 +7,15 @@ from pathlib import Path
 
 from .. import agents, config, copies, gitx
 from ..journal import (ID_RE, add_event, addenda, all_modules, by_default, check_area, check_code, ensure_module, expect_arg, home_root,
-                       find_task, module_home, module_meta, reserved_codes, task_cards, task_states, FINAL)
+                       find_task, module_base, module_home, module_meta, reserved_codes, state_label, task_cards,
+                       task_states, FINAL)
 from .accept import _pat, all_checks, check_bounds, path_in
 from ..util import CLI, DpError, Parser, hm, lang_commit, now, pretty, read_json, read_jsonl, rel, short, subgroup, write_json
 
 CARD_TEMPLATE = {
     "id": "", "module": "", "type": "", "title": "", "goal": "",
     "plan_ref": "", "contracts": [], "copy": "", "branch": "", "base": "",
-    "scope": [], "dont_touch": [], "accept": [], "report_extra": [], "notes": "",
+    "scope": [], "dont_touch": [], "after": [], "accept": [], "report_extra": [], "notes": "",
 }
 
 
@@ -64,6 +65,7 @@ def cmd_task_new(a):
         card["contracts"].append({"name": name, "version": ver or "?", "ref": contract_ref(name, meta)})
     card["scope"] += a.scope or []
     card["dont_touch"] += a.dont_touch or []
+    card["after"] += [t for t in a.after if find_task(t)]  # an unknown ID raises
     for f in a.test or []:
         card["accept"].append({"name": f, "tests": f})
     for name, cmd, exp in a.check or []:
@@ -266,14 +268,55 @@ def _fit(items, room):
     return ", ".join(out)
 
 
+def module_review_brief(mod, home):
+    """Final module review: a package file (plan sections, tasks, diff stat against the base) and the brief."""
+    from .plan import plan_path
+    from ..mdsec import headings, toc
+    meta = module_meta(mod, home)
+    br, base = meta["branch"], module_base(meta)
+    top = gitx.copy_of(br) or gitx.toplevel()
+    cp = pretty(top)
+    rng, skip = f"{base}...{br}", f":(exclude){config.plan_dir()}/{mod}"  # the journal is not the work under review
+    r = gitx.gitr("diff", "--stat=100", rng, "--", ".", skip, cwd=top)
+    if r.returncode:
+        raise DpError(f"{mod}: git diff {rng}: {gitx.gerr(r)}")
+    plan = plan_path(mod)
+    st, cards = task_states(home), task_cards(home)
+    L = [f"# Module review: {mod}", f"Diff (journal excluded): git -C {cp} diff {rng} -- . '{skip}'",
+         f"Plan: {rel(plan)} — section: {CLI} plan {mod} <number|text>",
+         *(toc(*headings(plan.read_text())) if plan.is_file() else ["(no plan file)"]),
+         f"Tasks ({len(cards)}): report — {CLI} report <ID> --show, review — {CLI} review <ID> --show",
+         *[f"- {t} {c.get('title', '')} {state_label(st.get(t, {'status': 'created'}))} {st.get(t, {}).get('rev', '')}".rstrip()
+           for t, c in cards.items()],
+         "Diff stat:", r.stdout.rstrip() or "(empty)"]
+    pkg = config.repo_path(config.get("checks.log_dir", "build/dpcli")) / mod / "review.md"
+    pkg.parent.mkdir(parents=True, exist_ok=True)
+    pkg.write_text("\n".join(L) + "\n")
+    print("\n".join([
+        f"Review module {mod}: the whole diff of {br} against {base} before delivery.",
+        f"Data: {pretty(pkg)} (plan sections, tasks, diff stat); diff: git -C {cp} diff {rng}.",
+        "Check: the plan is met as a whole, seams between tasks, leftovers (duplicates, dead code, TODO), contracts.",
+        f"Verdict: {CLI} review {mod} --verdict accept|rework --from r.json (schema: --template) | --note \"…\".",
+        f"Reply: «{mod} review accept|rework <n>»"]))
+
+
 def cmd_task_brief(a):
     """Ready-made job message for the executor (or reviewer): the coordinator sends it as is."""
+    mods = all_modules()
+    if not ID_RE.match(a.id) and a.id in mods:
+        if not a.review:
+            raise DpError(f"{a.id} is a module: {CLI} task brief {a.id} --review (final module review), or a task ID")
+        return module_review_brief(a.id, mods[a.id])
     mod, home = find_task(a.id)
     card = read_json(home / "tasks" / f"{a.id}.json")
     miss = missing_for_brief(card)
     if miss:
         raise DpError(f"{a.id}: card not ready to hand out — missing: {', '.join(miss)} "
                       f"({CLI} task set {a.id} goal=… scope+=… | --check …)")
+    wait = [t for t in card.get("after") or [] if "merged" not in task_states(find_task(t)[1]).get(t, {}).get("seen", ())]
+    if wait and not a.review:
+        raise DpError(f"{a.id}: waits for {', '.join(wait)} (not merged): {CLI} status {mod}; "
+                      f"no longer needed — {CLI} task set {a.id} after-={wait[0]}")
     tid, cp, br, base = card["id"], card.get("copy"), card.get("branch"), card.get("base")
     where = f"copy {cp}, branch {br}"
     if not (cp and Path(cp).expanduser().is_dir()):  # --no-copy: the work is wherever the card was made
@@ -491,15 +534,11 @@ def cmd_module_init(a):
     mp = home / "module.json"
     m = read_json(mp) or {}
     check_area(a.area or m.get("area"))
-    if a.legacy or a.code or a.area:
-        if a.legacy:
-            m["legacy_journal"] = a.legacy
-        if a.code:
-            check_code(a.code, a.module)
-            m["code"] = a.code
-        if a.area:
-            m["area"] = a.area
-        write_json(mp, m)
+    if a.code:
+        check_code(a.code, a.module)
+    upd = {k: v for k, v in (("legacy_journal", a.legacy), ("code", a.code), ("area", a.area)) if v}
+    if upd:
+        write_json(mp, {**m, **upd})
     print(f"{a.module}: {rel(home)}")
 
 
@@ -515,6 +554,7 @@ def register(sp):
     q.add_argument("--from", dest="from_", metavar="FILE", help="JSON card (fields over the template), - = stdin")
     q.add_argument("--contract", action="append", metavar="NAME@VERSION")
     q.add_argument("--scope", action="append", metavar="PATH"); q.add_argument("--dont-touch", dest="dont_touch", action="append", metavar="PATH")
+    q.add_argument("--after", action="append", default=[], metavar="ID", help="task that must be merged before brief hands this one out")
     q.add_argument("--test", action="append", metavar="FILTER", help="check: project tests (checks.tests, {filter}=FILTER), 0 failed")
     q.add_argument("--check", action="append", nargs=3, metavar=("NAME", "CMD", "EXPECT"),
                    help="EXPECT: exit=N | re:<regex> | !re:<regex> | num:<regex with group> <op>N | tests")

@@ -369,8 +369,10 @@ class Init:
             return any(name in str(h.get("command", "")) for e in data["hooks"].setdefault(event, [])
                        if isinstance(e, dict) for h in e.get("hooks") or [])
         old_guard, has_ctx = has("PreToolUse", "bash_guard.py"), has("UserPromptSubmit", "context_guard.py")
+        has_stop = has("SubagentStop", "stop_guard.py")
         add = ([perm] if perm not in allow else []) + ([] if has_hook else ["SessionStart: update --auto"]) \
-            + (["PreToolUse: bash_guard removed"] if old_guard else []) + ([] if has_ctx else ["UserPromptSubmit: context_guard"])
+            + (["PreToolUse: bash_guard removed"] if old_guard else []) + ([] if has_ctx else ["UserPromptSubmit: context_guard"]) \
+            + ([] if has_stop else ["SubagentStop: stop_guard"])
         if not add:
             self.row(".claude/settings.json", "unchanged", perm)
             return
@@ -385,6 +387,8 @@ class Init:
             data["hooks"]["PreToolUse"] = [e for e in data["hooks"]["PreToolUse"] if "bash_guard.py" not in str(e)]
         if not has_ctx:  # the main session's context grows unnoticed: it paid most of a module's tokens
             data["hooks"]["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": script("context_guard.py")}]})
+        if not has_stop:  # executors ended with neither a report nor commits; the coordinator had to chase them
+            data["hooks"]["SubagentStop"].append({"hooks": [{"type": "command", "command": script("stop_guard.py")}]})
         self.put_text(".claude/settings.json", old, json.dumps(data, ensure_ascii=False, indent=2) + "\n", ", ".join(add))
 
     def gitignore(self):

@@ -1,0 +1,1 @@
+- Final module review: `task brief <module> --review` writes a review package (plan sections, tasks, diff stat against the base) under `checks.log_dir` and briefs a reviewer over the whole module diff; `review <module> --verdict accept|rework` records it as a module event; `deliver` refuses without an `accept` module review after the last merge (`--no-review` skips).

@@ -21,7 +21,7 @@ def jl(path, rows):
 
 def args(module, **kw):
     base = dict(module=module, into="main", message=None, in_place=False, rerender=False, from_=None, area=None,
-                force=False, dry=False, by="main")
+                force=False, dry=False, no_review=True, by="main")
     base.update(kw)
     return argparse.Namespace(**base)
 

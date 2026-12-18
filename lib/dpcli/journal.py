@@ -151,13 +151,11 @@ def check_code(code, mod):
 def check_area(area, required=True):
     """Module area — from config.areas; if the list is set, a module cannot be created without area."""
     allowed = config.areas()
-    if not allowed:
+    if not allowed or not (area or required):
         return
     if not area:
-        if required:
-            raise DpError(f"--area required: one of {', '.join(allowed)} (config key areas). "
-                          f"Don't pick it yourself — ask the developer which area the module belongs to")
-        return
+        raise DpError(f"--area required: one of {', '.join(allowed)} (config key areas). "
+                      f"Don't pick it yourself — ask the developer which area the module belongs to")
     if area not in allowed:
         raise DpError(f"area «{area}» is not one of {', '.join(allowed)} (config key areas)")
 
@@ -179,11 +177,7 @@ def ensure_module(mod, home, **kw):
 
 def add_event(home, task, kind, by, note="", commits=None, **extra):
     ev = {"t": now(), "by": by, "task": task, "ev": kind}
-    if commits:
-        ev["commits"] = commits
-    if note:
-        ev["note"] = note
-    ev.update({k: v for k, v in extra.items() if v not in (None, "", [], {})})
+    ev.update({k: v for k, v in {"commits": commits, "note": note, **extra}.items() if v not in (None, "", [], {})})
     append_jsonl(home / "events.jsonl", ev)
     return ev
 
@@ -196,11 +190,8 @@ def rev_tag(ev):
 
 
 def count_sev(r):
-    cnt = {k: 0 for k in SEVERITY}
-    for i in r.get("issues", []) or []:
-        if isinstance(i, dict) and i.get("severity") in cnt:
-            cnt[i["severity"]] += 1
-    return cnt
+    sev = [i.get("severity") for i in r.get("issues", []) or [] if isinstance(i, dict)]
+    return {k: sev.count(k) for k in SEVERITY}
 
 
 def task_cards(home):
@@ -233,6 +224,14 @@ def task_states(home):
             if c not in s["commits"]:
                 s["commits"].append(c)
     return st
+
+
+def ready(cards, st):
+    """Cards not started whose `after` tasks (any module) are all merged; [] in a module without `after`: all are ready."""
+    if not any((c or {}).get("after") for c in cards.values()):
+        return []
+    done = {t for h in all_modules().values() for t, s in task_states(h).items() if "merged" in s["seen"]}
+    return [t for t, c in cards.items() if st.get(t, {}).get("status", "created") == "created" and set((c or {}).get("after") or []) <= done]
 
 
 def unmerged(card, s, target):

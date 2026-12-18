@@ -5,9 +5,9 @@ import os
 import sys
 from pathlib import Path
 
-from .. import context
+from .. import config, context, notify
 from ..journal import (EVENT_KINDS, ID_RE, add_event, all_modules, by_default, ensure_module, find_task, module_home,
-                       open_questions, qtext, question_answers, resolve_target, running)
+                       open_questions, qtext, question_answers, resolve_target, running, task_cards, task_states)
 from ..util import CLI, DpError, age, append_jsonl, hm, locked, now, read_jsonl, short
 from .feedback import progress
 from .plan import DEFAULT_SECTION, plan_edit
@@ -17,8 +17,13 @@ def cmd_event(a):
     mod, home, task = resolve_target(a.target)
     if task is None and a.kind != "note":
         raise DpError("for a module only note; for a task use ID")
+    ev = task_states(home)
+    last = a.kind == "merged" and {t for t in task_cards(home) if (s := ev.get(t, {})).get("status") != "cancelled"
+                                   and "merged" not in s.get("seen", ())} == {task}
     add_event(home, task, a.kind, by_default(a), note=a.note or "", commits=a.commit)
     print(f"{task or mod}: {a.kind}" + (handover(mod, home) if a.kind == "merged" else "") + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
+    if last:
+        notify.send(f"{config.project()}/{mod}: all cards merged")
 
 
 def handover(mod, home):
@@ -74,7 +79,11 @@ def cmd_decide(a):
             [{**d, "kind": "decision", **({"answers": a.answers} if a.answers else {})}]
         for r in recs:
             append_jsonl(home / "decisions.jsonl", r)
-    print(f"{a.module}: {', '.join(r.get('id', 'decision') for r in recs)} recorded ({d['by']}){plan_note}" + (f"\n{progress(a.module, home)}" if a.ask else ""))
+    ids = ", ".join(r.get("id", "decision") for r in recs)
+    print(f"{a.module}: {ids} recorded ({d['by']}){plan_note}")
+    if a.ask:
+        print(progress(a.module, home))
+        notify.send(f"{config.project()}/{a.module}: {ids} wait{'s' * (len(recs) == 1)} for you")
 
 
 def mark(e):

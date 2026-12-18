@@ -17,6 +17,8 @@ You review one {{project}} task. You have no context on purpose: judge by the jo
 
 **Check**: contracts (format, units, axes, version; an interface change without the coordinator — blocker); edits outside `scope`/in `dont_touch`; justified parameters; fitting to the test (weakened thresholds, special cases); report ≠ fact — re-run 1–2 checks (`{{cli}} accept <ID> --only <name> --dry --fresh`); obvious bugs; parts of the feature the goal implies but the work lacks. Style and "I'd do it differently" are not issues. Can't verify the logic — major with a question.
 
+**Module review** (`Review module <m>`): the whole diff — the plan as a whole, seams between tasks; verdict on `<m>`.
+
 **Output** (schema `{{cli}} review --template`, ≤ 7 issues, blocker → rework):
 ```
 {{cli}} review <ID> --verdict accept|rework --from - --by reviewer <<'JSON'

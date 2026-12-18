@@ -1,9 +1,10 @@
 """feedback (friction ledger: collect, dedup, clusters, triage, fix) and stats (durations, rework, frictions)."""
 import re
 import statistics
+from collections import Counter
 
 from .. import config, context
-from ..journal import FINAL, all_modules, open_questions, task_cards, task_states
+from ..journal import FINAL, all_modules, open_questions, ready, task_cards, task_states
 from ..util import CLI, DpError, append_jsonl, locked, now, read_json, read_jsonl, short, write_json
 
 # dpcli commands and frequent topics: unclustered frictions are grouped by the first one mentioned
@@ -313,6 +314,15 @@ def over_limit(st, use):
     return f"⚠ over limit: {', '.join(out)}" if out else ""
 
 
+def rework_cap(home, st, only=None):
+    """["⚠ AA-1 rework round 3: …"] for unfinished tasks (or task `only`) with limits.rework_rounds (default 3, 0 — off)
+    rework verdicts."""
+    cap = config.get("limits.rework_rounds", 3)
+    n = Counter(e.get("task") for e in read_jsonl(home / "events.jsonl") if e.get("ev") == "reviewed" and e.get("verdict") == "rework")
+    return [f"⚠ {t} rework round {k}: a fresh executor, or ask the user (decide --ask)" for t, k in n.items()
+            if cap and k >= cap and only in (None, t) and t in st and st[t]["status"] not in FINAL and "merged" not in st[t].get("seen", ())]
+
+
 def _log_ctx(f, since):
     """(first user message, context tokens of turns since `since`, largest one turn's context) of a Claude Code log."""
     return (context.first_message(f), *_scan(f, since)[1:3])
@@ -391,8 +401,8 @@ def _dispatch(a):
 
 def progress(mod, home):
     """One line about the whole module: the coordinator forwards it to the main session after every step."""
-    ev = task_states(home)
-    st = {t: s for t in task_cards(home) if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
+    ev, cards = task_states(home), task_cards(home)
+    st = {t: s for t in cards if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
     left = {t: s for t, s in st.items() if "merged" not in s.get("seen", ())}
     new = sum(s["status"] == "created" for s in left.values())
     active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
@@ -400,4 +410,4 @@ def progress(mod, home):
     use = safe_usage({mod: home})[0].get(mod, {})
     tok, warn = module_tokens(use), over_limit(st, use)
     return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
-                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])
+                      + ([f"{new} not started"] if new else []) + ([f"ready {', '.join(rd)}"] if (rd := ready(cards, ev)) else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x] + rework_cap(home, st))

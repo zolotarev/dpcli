@@ -126,6 +126,12 @@ jobs:
 limits:
   task_minutes: 0
   task_tokens: 0
+  # From this rework verdict of a task on, review and the progress line add "⚠ <ID> rework round <n>: …".
+  rework_rounds: 3
+
+# Push notification on a gate (decide --ask, the module's last card merged): POST of a short text; empty — off.
+# notify:
+#   url: "https://ntfy.sh/<your-topic>"
 
 # Directory of dpcli lock cpu|gpu locks (default — <jobs.dir>/locks).
 # locks: "~/.cache/dpcli/{project}/locks"
