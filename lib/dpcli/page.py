@@ -42,11 +42,7 @@ def ago(t, live=False):
 
 def commit(br):
     """Cell with the task branch's last commit, as status shows it: executors commit between journal events."""
-    last = gitx.git("log", "-1", "--format=%h %ct", br, "--") if br else ""
-    if not last:
-        return ""
-    h, ts = last.split()
-    return f"{escape(h)} {ago(dt.datetime.fromtimestamp(int(ts)).isoformat())}"
+    return escape(gitx.branch_info(br, {})[1]) if br else ""
 
 
 def module_state(home):

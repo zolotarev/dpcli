@@ -47,7 +47,7 @@ class Page(unittest.TestCase):
         h = subprocess.run(["git", "log", "-1", "--format=%h"], cwd=c, capture_output=True, text=True).stdout.strip()
         self.assertIn(f"aa/AA-1 {h} ", self.p.ok("status", "aa"))
         self.assertRegex(next(x for x in self.p.ok("status", "--html").splitlines() if "AA-1" in x),
-                         rf'<td>{h} <span data-t="\d{{13}}"')
+                         rf'<td>{h} \S+')
 
     def test_not_started_is_not_stuck_and_a_finished_module_is_folded(self):
         self.p.ok("task", "new", "aa", "--type", "dp-writer", "--title", "later", "--goal", "g", "--scope", ".", cwd=self.copy("aa"))
