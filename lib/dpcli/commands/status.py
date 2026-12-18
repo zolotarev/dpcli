@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .. import config, gitx
 from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, qtext, question_answers, state_label, task_cards, task_states, unmerged
+from .feedback import _m, module_tokens, usage
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
 
 
@@ -13,7 +14,7 @@ def remark_lines(home, st):
             f"{CLI} review {tid} --resolve {n} \"<task ID | commit | why not>\"" for tid, n, i in open_remarks(home, st)]
 
 
-def module_status(mod, home, a, lines):
+def module_status(mod, home, a, lines, use):
     st = task_states(home)
     cards = task_cards(home)
     for tid in cards:
@@ -26,6 +27,9 @@ def module_status(mod, home, a, lines):
     mwt, mlast = gitx.branch_info(meta["branch"], wt)
     evs = read_jsonl(home / "events.jsonl")
     last_ev = f" | event {age(evs[-1]['t'])} ago" if evs else ""
+    tok = module_tokens(mod, home, use)
+    last_ev += f" | {tok}" if tok else ""
+    tasks = use.get(mod, {}).get("tasks", {})
     lines.append(f"{mod}: " + " ".join(f"{k} {v}" for k, v in sorted(cnt.items())) + last_ev +
                  (f" | {meta['branch']} {mlast}" if mlast else "") + (f" @ {rel(mwt)}" if mwt else ""))
     stale_min = a.stale
@@ -50,6 +54,7 @@ def module_status(mod, home, a, lines):
         note = f" — {short(s['note'], 60)}" if s["note"] and s["status"] in ("blocked", "checked") else ""
         note += f" — {left} commit(s) not merged: {CLI} merge {card['branch']}" if left else ""
         rv = f" {s['rev']}" if s.get("rev") else ""
+        rv += f" {_m(tasks[tid])} tokens" if tasks.get(tid) else ""
         lines.append(f"  {tid} {state_label(s)} {age(s['t'])} {card.get('type', '').removeprefix('dp-')}{rv}{extra}{old}{note}")
     lines += remark_lines(home, st)
     for q in open_questions(home):
@@ -64,13 +69,17 @@ def cmd_status(a):
         return status_since(a)
     mods = all_modules()
     lines = []
+    try:
+        use = usage(mods)[0]
+    except (OSError, ValueError, DpError):
+        use = {}
     if a.module:
         if a.module not in mods:
             raise DpError(f"module {a.module} not found (have: {', '.join(mods) or 'none'})")
-        module_status(a.module, mods[a.module], a, lines)
+        module_status(a.module, mods[a.module], a, lines, use)
     else:
         for m, h in mods.items():
-            module_status(m, h, a, lines)
+            module_status(m, h, a, lines, use)
         feats = [(p, config.module_of_branch(b)) for p, b in gitx.worktrees()]
         feats = [(p, m) for p, m in feats if m and m not in mods and Path(p) != gitx.toplevel()
                  and (Path(p) / config.plan_dir()).is_dir()]

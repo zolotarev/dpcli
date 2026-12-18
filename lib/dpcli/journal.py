@@ -270,8 +270,10 @@ def progress(mod, home):
     new = sum(s["status"] == "created" for s in left.values())
     active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
     qs = ", ".join(q["id"] for q in open_questions(home))
+    from .commands.feedback import module_tokens
+    tok = module_tokens(mod, home)
     return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
-                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []))
+                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + ([tok] if tok else []))
 
 
 def addenda(home, tid):

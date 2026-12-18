@@ -2,9 +2,9 @@
 import re
 import statistics
 
-from .. import config
+from .. import config, context
 from ..journal import all_modules, task_cards
-from ..util import CLI, DpError, append_jsonl, locked, now, read_json, read_jsonl, short
+from ..util import CLI, DpError, append_jsonl, locked, now, read_json, read_jsonl, short, write_json
 
 # dpcli commands and frequent topics: unclustered frictions are grouped by the first one mentioned
 TOPICS = ["task show", "task brief", "task new", "task set", "task note", "task sync", "accept", "report", "review",
@@ -232,7 +232,7 @@ def agent_usage(task_module, since="", read=None):
     """({module: {role: [context tokens, agents], "tasks": {ID: tokens}}}, (main sessions' tokens, sessions, largest
     turn) | None) from Claude Code's logs of this project. An agent is dpcli's when its first message is a brief
     (context.BRIEF)."""
-    from .. import context, gitx
+    from .. import gitx
     read = read or _log_ctx
     root = gitx.main_worktree()
     base = claude_logs(root) if root else None
@@ -259,26 +259,72 @@ def agent_usage(task_module, since="", read=None):
     return out, main
 
 
+def usage(mods):
+    """agent_usage keeping each log's totals in ~/.cache/dpcli/<project>/usage.json and reading only what a log grew by:
+    logs reach hundreds of MB, the status page asks every 12 s and the progress line after every step."""
+    path = config.expand("~/.cache/dpcli/{project}/usage.json")
+    try:
+        old = read_json(path) or {}
+    except DpError:
+        old = {}
+    new = {}
+
+    def read(f, since):  # since is always "" here
+        size, hit = f.stat().st_size, old.get(str(f))
+        if not isinstance(hit, list) or len(hit) != 5 or size < hit[0]:  # new, rewritten, or an older cache format
+            hit = [0, None, 0, 0, None]
+        if size > hit[0]:
+            end, ctx, peak, last = _scan(f, "", hit[0], *hit[2:])
+            hit = [end, hit[1] if hit[0] else context.first_message(f)[:200], ctx, peak, last]
+        new[str(f)] = hit
+        return hit[1:4]
+    out = agent_usage({t: m for m, h in mods.items() for t in task_cards(h)}, read=read)
+    if new != old:
+        write_json(path, new)
+    return out
+
+
+def module_tokens(mod, home, use=None):
+    """"12M tokens" its agents' context took, "" without logs; never fails: it goes on every progress line."""
+    try:
+        use = (use if use is not None else usage({mod: home})[0]).get(mod, {})
+    except (OSError, ValueError, DpError):
+        return ""
+    n = sum(v[0] for k, v in use.items() if k != "tasks")
+    return f"{_m(n)} tokens" if n else ""
+
+
 def _log_ctx(f, since):
     """(first user message, context tokens of turns since `since`, largest one turn's context) of a Claude Code log."""
+    return (context.first_message(f), *_scan(f, since)[1:3])
+
+
+def _scan(f, since, start=0, ctx=0, peak=0, last=None):
+    """(end of the last whole line, context tokens of turns since `since`, largest turn, last answer id) of a Claude Code
+    log read from byte `start`; a line still being written is left for the next read."""
     import json
-    from .. import context
-    ctx, peak, last = 0, 0, None
-    for line in f.open(errors="replace"):
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue
-        u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" else None
-        if u:  # one answer is logged as several lines (a line per content block), each with the whole usage
-            mid = r["message"].get("id")
+    end = start
+    with f.open("rb") as fh:
+        fh.seek(start)
+        for raw in fh:
+            if not raw.endswith(b"\n"):
+                break
+            end += len(raw)
+            try:
+                r = json.loads(raw)
+            except ValueError:
+                continue
+            u = (r.get("message") or {}).get("usage") if r.get("type") == "assistant" else None
+            if not u:
+                continue
+            mid = r["message"].get("id")  # one answer is logged as several lines, each with the whole usage
             if mid and mid == last:
                 continue
             last = mid
-        if u and str(r.get("timestamp", "")) >= since:
-            n = context.tokens(u)
-            ctx, peak = ctx + n, max(peak, n)
-    return context.first_message(f), ctx, peak
+            if str(r.get("timestamp", "")) >= since:
+                n = context.tokens(u)
+                ctx, peak = ctx + n, max(peak, n)
+    return end, ctx, peak, last
 
 
 def _m(n):
