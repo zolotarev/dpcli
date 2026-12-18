@@ -39,7 +39,7 @@ The coordinator writes it so the executor has nothing to search for:
 - `scope` — files/dirs that change; `dont_touch` — where there is temptation or risk; paths or globs only, exceptions as `!path`;
 - `accept` checks: `--test <filter>` or `--check <name> "<cmd>" "<expect>"` — executable, with thresholds;
 - interface contracts with versions (`--contract <name>@<version>`);
-- how to do it when not obvious — `task note` (files, functions, format, GPU/CPU lock, where data is).
+- how to do it when not obvious — `task note` (files, functions, format, where data is).
 
 `accept` fails on `dont_touch`, warns on files outside `scope`; a passing `accept --dry` on the same code is reused, after the merge too (`--fresh` re-runs).
 
@@ -64,7 +64,7 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 - Deterministic work — `{{cli}}` commands (`search`, `plan`, `docs`, `log`, `status`, `task`, `sync/merge`); no own grep/scripts over the journal, plans, docs. A command is missing — work around once and log feedback.
 - Correct and finished — the whole feature, UI consistent with the product; parameters justified (domain, measurements, sources), numbers from measurements, results from reports; assumptions and limits go into the report.
 - Tools: independent calls — in one turn; files — Read (offset/limit), Edit, Write; not `sed -n`/`sed -i`/`cat >`/`python3 -` replacements. Bash runs programs: search — `rg`, files — `fd`, JSON — `jq`, code structure — `ast-grep`; a long code file — `ast-grep outline --view expanded <file>`, then Read the part; Python beyond one line — a script file (`uv run` / `python3 file.py`).
-- Tests — non-interactive. GPU — `{{cli}} lock gpu <name> -- <cmd>`, heavy CPU — `{{cli}} lock cpu …`.
+- Tests — non-interactive, run in parallel. A lock only for a GPU or heavy CPU job the project has (`{{cli}} lock gpu|cpu <name> -- <cmd>`), never around a test suite or card check.
 - Long runs (> 1–2 min) — `run_in_background` or `{{cli}} job start <name> <timeout> <cmd>` → `{{cli}} job wait <name>`. No `pgrep -f`/`pkill -f`; other processes — only by PID after `readlink /proc/PID/cwd`.
 - UI work — check a screenshot of the result; otherwise verify with numbers. Artifacts — in `artifacts_dir`, a subfolder per task.
 - Commits — only your own files: `git add <paths> && git commit -m "…" -- <paths>`, with a `Claude-Session` line; no push. Never `git stash`: the stash is shared by all worktrees.
