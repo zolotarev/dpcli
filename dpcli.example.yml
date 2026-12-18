@@ -121,7 +121,8 @@ jobs:
   # cpu_slots: 8
 
 # Soft limits per task: an unfinished task past one gets "⚠ over limit: <ID> …" in the progress line,
-# status and the status page; nothing is stopped. 0 — off. Minutes from the first event after created.
+# status and the status page; nothing is stopped. 0 — off. Minutes: wall time from the first event after created,
+# waiting for a review or a gate included.
 limits:
   task_minutes: 0
   task_tokens: 0

@@ -3,7 +3,7 @@ import re
 import statistics
 
 from .. import config, context
-from ..journal import FINAL, all_modules, task_cards
+from ..journal import FINAL, all_modules, open_questions, task_cards, task_states
 from ..util import CLI, DpError, append_jsonl, locked, now, read_json, read_jsonl, short, write_json
 
 # dpcli commands and frequent topics: unclustered frictions are grouped by the first one mentioned
@@ -387,3 +387,17 @@ def _dispatch(a):
     elif a.sub in ("show", "fix", "wontfix", "reopen") and not a.id:
         raise DpError(f"{CLI} feedback {a.sub} <F-n{'|TOPIC' if a.sub == 'show' else ''}>")
     return cmd_feedback(a)
+
+
+def progress(mod, home):
+    """One line about the whole module: the coordinator forwards it to the main session after every step."""
+    ev = task_states(home)
+    st = {t: s for t in task_cards(home) if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
+    left = {t: s for t, s in st.items() if "merged" not in s.get("seen", ())}
+    new = sum(s["status"] == "created" for s in left.values())
+    active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
+    qs = ", ".join(q["id"] for q in open_questions(home))
+    use = safe_usage({mod: home})[0].get(mod, {})
+    tok, warn = module_tokens(use), over_limit(st, use)
+    return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
+                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])

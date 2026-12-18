@@ -1,5 +1,12 @@
 # Changelog
 
+## 93
+- The progress line ends with the tokens the module's agents took (`· 12M tokens`), `status` shows them per module and task; Claude Code's logs are read only as they grow, a line still being written waits for the next read.
+
+## 92
+- `decide <m> "…" --ask --option A --option B`: a question with answer options, shown numbered in `questions`, `status`, `inbox` and the status page; `answer <Qn> 2` records the option's text. `decide <m> --ask --from FILE|-` opens several questions at once (a JSON list). Old journals read as before.
+- `decide --ask --answers` is refused: `--answers` was ignored.
+
 ## 91
 - `event <ID> merged` tells a coordinator whose context is over 150k tokens (read from Claude Code's subagent log) to hand the module over to a fresh one, after the running tasks if there are any.
 - The main session is asked to start afresh at 200k tokens instead of 300k. `DPCLI_CONTEXT_MAX` sets both limits.
