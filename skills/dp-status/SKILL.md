@@ -1,10 +1,10 @@
 ---
 name: dp-status
 description: "dpcli: tasks, branches, stalls, open questions"
-argument-hint: "[module] [--full] [--since today]"
+argument-hint: "[module]"
 disable-model-invocation: true
 allowed-tools: Bash({{cli}} *)
 ---
-!`{{cli}} status $ARGUMENTS`
+!`{{cli}} status --md $ARGUMENTS`
 
-Retell it to the user in {{language_text}}, ≤ 10 lines: in progress, stalled (`⚠quiet`), waiting for the user, the next step. Only facts from the output.
+Show it as is (headings and tables in {{language_text}}, data untouched). dpcli computed it: don't recount, don't add or replace the next step; if something looks wrong, show it and say why in one line.

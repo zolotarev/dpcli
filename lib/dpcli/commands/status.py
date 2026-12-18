@@ -65,14 +65,19 @@ def cmd_status(a):
     if a.html or a.serve is not None:
         from .. import page
         return page.serve(a.serve) if a.serve is not None else print(page.render(all_modules()), end="")
+    if a.md and (a.since or a.full):
+        raise DpError(f"--md is the current summary, without --since/--full: {CLI} status --since 2h | {CLI} status --full")
     if a.since:
         return status_since(a)
     mods = all_modules()
+    if a.module and a.module not in mods:
+        raise DpError(f"module {a.module} not found (have: {', '.join(mods) or 'none'})")
+    if a.md:
+        from .. import page
+        return print(page.markdown({a.module: mods[a.module]} if a.module else mods), end="")
     lines = []
-    use = safe_usage(mods)
+    use = safe_usage(mods)[0]
     if a.module:
-        if a.module not in mods:
-            raise DpError(f"module {a.module} not found (have: {', '.join(mods) or 'none'})")
         module_status(a.module, mods[a.module], a, lines, use)
     else:
         for m, h in mods.items():
@@ -188,6 +193,7 @@ def register(sp):
     q.add_argument("module", nargs="?"); q.add_argument("--full", action="store_true", help="also closed tasks")
     q.add_argument("--stale", type=int, default=40, metavar="MIN", help="«quiet» threshold (40)")
     q.add_argument("--since", metavar="30m|2h|today", help="for a period: branch commits, events, new questions (all modules and copies)")
+    q.add_argument("--md", action="store_true", help="markdown summary with the next step (/dp-status shows it as is)")
     q.add_argument("--html", action="store_true", help="the whole project as one HTML page, to stdout")
     q.add_argument("--serve", nargs="?", type=int, const=8377, metavar="PORT",
                    help="that page on localhost (8377), refreshed while it is open")

@@ -7,9 +7,9 @@ import threading
 from html import escape
 
 from . import config, gitx, reexec
-from .commands.feedback import _m, over_limit, stages, usage
+from .commands.feedback import _m, module_tokens, over_limit, safe_usage, stages
 from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
-from .util import CLI, DpError, read_json, read_jsonl, short
+from .util import CLI, DpError, age, read_json, read_jsonl, short
 
 STALE_MIN = 40
 CSS = """:root{color-scheme:light dark;--dim:light-dark(#666,#999);--line:light-dark(#ddd,#444);--warn:light-dark(#b00020,#ff8a80)}
@@ -40,12 +40,83 @@ def ago(t, live=False):
     return f'<span data-t="{ms}"{" data-live" if live else ""}>{escape(t)}</span>'
 
 
-def module_html(mod, home, use):
-    """(open?, html)."""
-    cards, st, qs = task_cards(home), task_states(home), open_questions(home)
+def module_state(home):
+    """(cards, states with unstarted cards, done: merged or cancelled)."""
+    cards, st = task_cards(home), task_states(home)
     for t in cards:
         st.setdefault(t, {"status": "created", "last_t": None, "seen": set()})
-    done = {t for t, s in st.items() if s["status"] == "cancelled" or "merged" in s["seen"]}
+    return cards, st, {t for t, s in st.items() if s["status"] == "cancelled" or "merged" in s["seen"]}
+
+
+def merged(st):
+    """(merged, cards) without cancelled ones, as the progress line counts."""
+    live = [s for s in st.values() if s["status"] != "cancelled"]
+    return sum("merged" in s["seen"] for s in live), len(live)
+
+
+def bar(n, total, w=20):
+    f = n * w // total if total else 0
+    return "[" + "#" * f + "." * (w - f) + "]"
+
+
+def next_step(ms, qs, use):
+    """(command | "", reason): the one next step, first match wins; the views show it. shortcut: "quiet" reads the journal
+    only, not commits as status does (gitx.branch_last_ts); add that if Next points at busy coordinators."""
+    if qs:
+        n = len(qs)
+        return "/dp-questions", f"{n} question{'s wait' if n > 1 else ' waits'} for you: " + ", ".join(f"{m}/{q['id']}" for m, q in qs)
+    now = dt.datetime.now()
+    for m, (_, st, done) in ms.items():
+        for t, s in st.items():
+            mins = (now - dt.datetime.fromisoformat(s["last_t"])).total_seconds() // 60 if s.get("last_t") else 0
+            if t not in done and s["status"] != "created" and mins >= STALE_MIN:
+                return f"{CLI} status {m} --since {int(mins // 60) + 1}h", f"{t} quiet {age(s['last_t'])}: check the {m} coordinator"
+    for m, (_, st, _) in ms.items():
+        if w := over_limit(st, use.get(m, {})):
+            return f"{CLI} status {m}", f"{w}: decide with the {m} coordinator — split, help or stop"
+    active = [m for m, (_, st, done) in ms.items() if len(done) < len(st)]
+    if active:
+        return "", f"work goes on in {', '.join(active)}; nothing waits for you"
+    return "", "nothing in progress: /dp-deliver <module> for a finished one, or start a new module"
+
+
+def board(mods):
+    """Everything the summaries show: (usage, main sessions, why tokens are unknown, {mod: module_state}, open questions
+    [(mod, q)], next step)."""
+    use, main, why = safe_usage(mods)
+    ms = {m: module_state(h) for m, h in mods.items()}
+    qs = [(m, q) for m, h in mods.items() for q in open_questions(h)]
+    return use, main, why, ms, qs, next_step(ms, qs, use)
+
+
+def markdown(mods):
+    """status --md: the summary /dp-status shows as is."""
+    use, _, why, ms, qs, (cmd, reason) = board(mods)
+    active = [m for m, (_, st, done) in ms.items() if len(done) < len(st)]
+    n, total = (sum(x) for x in zip((0, 0), *(merged(st) for _, st, _ in ms.values())))
+    L = [f"# {config.project()} — {len(active)} active, {len(ms) - len(active)} done · {n}/{total} cards merged",
+         f"{bar(n, total)} {n * 100 // total if total else 0}%"]
+    if qs:
+        L += ["", "## Waiting for you"] + [f"- {m}/{q['id']} ({age(q['t'])}): {short(qtext(q), 300)}" for m, q in qs]
+    for m in active:
+        cards, st, done = ms[m]
+        u, (k, c) = use.get(m, {}), merged(st)
+        L += ["", f"## {m}  {bar(k, c)} {k}/{c}" + (f" · {t}" if (t := module_tokens(u)) else "")]
+        L += [w for w in [over_limit(st, u)] if w] + ["| task | title | stage | idle | tokens |", "|---|---|---|---|---|"]
+        for t, s in st.items():
+            tok = u.get("tasks", {}).get(t)
+            cells = (t, short((cards.get(t) or {}).get("title") or "", 60).replace("|", "\\|"), f"{state_label(s)} {s.get('rev') or ''}".strip(),
+                     age(s["last_t"]) if s.get("last_t") else "", _m(tok) if tok else "")
+            L += [f"| {' | '.join(cells)} |"] if t not in done else []
+    fin = [f"{m} {'/'.join(map(str, merged(st)))}" for m, (_, st, _) in ms.items() if m not in active]
+    L += ["", "Done: " + ", ".join(fin)] if fin else []
+    L += ["", f"Tokens: unknown ({why})"] if why else []
+    return "\n".join(L + ["", "## Next", (f"`{cmd}` — " if cmd else "— ") + reason]) + "\n"
+
+
+def module_html(mod, home, use, state):
+    """(open?, html); state — module_state(home)."""
+    (cards, st, done), qs = state, open_questions(home)
     rows, count = "", {}
     for t, s in sorted(st.items(), key=lambda kv: (kv[0] in done, -LIFECYCLE.index(kv[1]["status"]))):
         stage, tok = state_label(s), use.get("tasks", {}).get(t)
@@ -58,7 +129,8 @@ def module_html(mod, home, use):
     roles = " · ".join(f"{r} {_m(use[r][0])} ({use[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in use)
     info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else ""]
     warn = over_limit(st, use)
-    head = f"<b>{escape(mod)}</b> " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))
+    k, c = merged(st)
+    head = f"<b>{escape(mod)}</b> <progress value={k} max={c or 1}></progress> {k}/{c} " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))
     body = (f'<p class="warn">{escape(warn)}</p>' if warn else "") + f'<p class="dim">{escape(" | ".join(x for x in info if x))}</p>' + (
         f"<table><tr><th>task<th>title<th>stage<th>last event<th>tokens</tr>\n{rows}</table>" if rows else "")
     if len(done) < len(st) or qs:
@@ -67,15 +139,17 @@ def module_html(mod, home, use):
 
 
 def render(mods):
-    use, main = usage(mods)
-    parts = [module_html(m, h, use.get(m, {})) for m, h in mods.items()]
+    use, main, why, ms, _, (cmd, reason) = board(mods)
+    parts = [module_html(m, h, use.get(m, {}), ms[m]) for m, h in mods.items()]
     qs = "".join(f"<li><b>{escape(m)}/{escape(q['id'])}</b> {escape(qtext(q))} <span class=dim>{ago(q['t'])}</span></li>\n"
                  for m, h in mods.items() for q in open_questions(h))
     name = escape(config.project())
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{name} · dpcli</title>\n<style>{CSS}</style>\n'
             f'<script>{JS}</script></head><body>\n<h1>{name} <span id="stuck" class="warn"></span> <span id="off" class="warn"></span></h1>\n'
             f'<p class="dim">built {ago(dt.datetime.now().isoformat(timespec="seconds"))} ago'
-            + (f" · main sessions {_m(main[0])} tokens in {main[1]}" if main else "") + "</p>\n"
+            + (f" · main sessions {_m(main[0])} tokens in {main[1]}" if main else "")
+            + (f" · tokens: unknown ({escape(why)})" if why else "") + "</p>\n"
+            + f'<p><b>Next:</b> {f"<code>{escape(cmd)}</code> — " if cmd else ""}{escape(reason)}</p>\n'
             + (f"<h2>Questions to you</h2><ul>{qs}</ul>\n" if qs else "")
             + ("".join(h for o, h in parts if o) or "<p>nothing in progress</p>\n")
             + "".join(h for o, h in parts if not o) + "</body></html>\n")

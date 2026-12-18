@@ -285,11 +285,12 @@ def usage(mods):
 
 
 def safe_usage(mods):
-    """usage()'s per-module part; {} on any trouble with the logs: it goes on every progress line."""
+    """(usage per module, main sessions, why the logs could not be read | ""): never fails, it goes on every progress
+    line; the summaries say "unknown" rather than show nothing."""
     try:
-        return usage(mods)[0]
-    except (OSError, ValueError, DpError):
-        return {}
+        return (*usage(mods), "")
+    except (OSError, ValueError, DpError) as e:
+        return {}, None, short(str(e), 120) or type(e).__name__
 
 
 def module_tokens(use):
@@ -396,7 +397,7 @@ def progress(mod, home):
     new = sum(s["status"] == "created" for s in left.values())
     active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
     qs = ", ".join(q["id"] for q in open_questions(home))
-    use = safe_usage({mod: home}).get(mod, {})
+    use = safe_usage({mod: home})[0].get(mod, {})
     tok, warn = module_tokens(use), over_limit(st, use)
     return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
                       + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])
