@@ -78,7 +78,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 | Command | Does |
 |---|---|
-| `/dp-status [module] [--full] [--since today]` | tasks in progress, stalls, what waits for you |
+| `/dp-status [module]` | the `status --md` summary: progress, what waits for you, the next step |
 | `/dp-questions [--module m]` | open questions with options; your answers are recorded |
 | `/dp-digest [--since 2h\|1d\|DATE]` | decisions, accepted tasks and commits of the period |
 | `/dp-deliver <module>` | delivers a finished module (typing it is your approval) or says what is still open |

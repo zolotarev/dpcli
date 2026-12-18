@@ -60,7 +60,8 @@ def bar(n, total, w=20):
 
 
 def next_step(ms, qs, use):
-    """(command | "", reason): the one next step for the user, first match wins; the views show it, never derive it."""
+    """(command | "", reason): the one next step, first match wins; the views show it. shortcut: "quiet" reads the journal
+    only, not commits as status does (gitx.branch_last_ts); add that if Next points at busy coordinators."""
     if qs:
         n = len(qs)
         return "/dp-questions", f"{n} question{'s wait' if n > 1 else ' waits'} for you: " + ", ".join(f"{m}/{q['id']}" for m, q in qs)
@@ -113,9 +114,9 @@ def markdown(mods):
     return "\n".join(L + ["", "## Next", (f"`{cmd}` — " if cmd else "— ") + reason]) + "\n"
 
 
-def module_html(mod, home, use):
-    """(open?, html)."""
-    (cards, st, done), qs = module_state(home), open_questions(home)
+def module_html(mod, home, use, state):
+    """(open?, html); state — module_state(home)."""
+    (cards, st, done), qs = state, open_questions(home)
     rows, count = "", {}
     for t, s in sorted(st.items(), key=lambda kv: (kv[0] in done, -LIFECYCLE.index(kv[1]["status"]))):
         stage, tok = state_label(s), use.get("tasks", {}).get(t)
@@ -138,8 +139,8 @@ def module_html(mod, home, use):
 
 
 def render(mods):
-    use, main, why, _, _, (cmd, reason) = board(mods)
-    parts = [module_html(m, h, use.get(m, {})) for m, h in mods.items()]
+    use, main, why, ms, _, (cmd, reason) = board(mods)
+    parts = [module_html(m, h, use.get(m, {}), ms[m]) for m, h in mods.items()]
     qs = "".join(f"<li><b>{escape(m)}/{escape(q['id'])}</b> {escape(qtext(q))} <span class=dim>{ago(q['t'])}</span></li>\n"
                  for m, h in mods.items() for q in open_questions(h))
     name = escape(config.project())

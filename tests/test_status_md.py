@@ -46,6 +46,12 @@ class StatusMd(unittest.TestCase):
         self.assertIn("<progress", self.p.ok("status", "--html"))
         self.assertIn("AA-1 quiet 2h", self.p.ok("status", "--html"))
 
+    def test_md_refuses_period_and_full(self):
+        for extra in (("--since", "2h"), ("--full",)):
+            code, _, err = self.p.run("status", "--md", *extra)
+            self.assertEqual(code, 1, extra)
+            self.assertIn("status --since 2h", err)
+
     def test_unreadable_logs_are_said(self):
         d = self.p.tmp / "home" / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.p.root)) / "s" / "subagents"
         (d / "agent-1.jsonl").mkdir(parents=True)

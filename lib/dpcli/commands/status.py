@@ -65,6 +65,8 @@ def cmd_status(a):
     if a.html or a.serve is not None:
         from .. import page
         return page.serve(a.serve) if a.serve is not None else print(page.render(all_modules()), end="")
+    if a.md and (a.since or a.full):
+        raise DpError(f"--md is the current summary, without --since/--full: {CLI} status --since 2h | {CLI} status --full")
     if a.since:
         return status_since(a)
     mods = all_modules()
