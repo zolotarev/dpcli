@@ -135,10 +135,10 @@ class FalseSuccess(unittest.TestCase):
             code, _, err = self.p.run("deliver", "aa", *extra)
             self.assertEqual(code, 1)
             self.assertIn(f"{tid}: {hint}", err)
-        self.p.ok("deliver", "aa", "--dry", "--force")
+        self.p.ok("deliver", "aa", "--dry", "--force", "--no-review")
         self.ok("merge", f"aa/{tid}")
         self.assertNotIn("not merged", self.ok("status", "aa", "--full"))
-        self.p.ok("deliver", "aa")
+        self.p.ok("deliver", "aa", "--no-review")
         self.assertTrue((self.p.root / "src.txt").exists())
 
     def test_nothing_to_merge_is_delivered(self):
@@ -151,7 +151,7 @@ class FalseSuccess(unittest.TestCase):
         self.p.commit_all("squash", cwd=self.mc)
         self.ok("event", squashed, "merged")
         self.assertNotIn("not merged", self.ok("status", "aa"))
-        self.p.ok("deliver", "aa")
+        self.p.ok("deliver", "aa", "--no-review")
 
 
 if __name__ == "__main__":

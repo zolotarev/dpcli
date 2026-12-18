@@ -1,10 +1,11 @@
 """status (summary, --since) and digest (basis for a diary entry)."""
 import datetime as dt
+from collections import Counter
 import re
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, qtext, question_answers, state_label, task_cards, task_states, unmerged
+from ..journal import FINAL, all_modules, module_meta, open_questions, open_remarks, qtext, question_answers, ready, state_label, task_cards, task_states, unmerged
 from .feedback import _m, module_tokens, over_limit, safe_usage
 from ..util import CLI, DpError, age, pretty, read_jsonl, rel, short
 
@@ -21,9 +22,7 @@ def module_status(mod, home, a, lines, use):
         st.setdefault(tid, {"status": "created", "t": None, "last_t": None, "commits": [], "note": "", "rev": "", "seen": set()})
     wt = {b: p for p, b in gitx.worktrees()}
     meta = module_meta(mod, home)
-    cnt = {}
-    for s in st.values():
-        cnt[state_label(s)] = cnt.get(state_label(s), 0) + 1
+    cnt = Counter(map(state_label, st.values()))
     mwt, mlast = gitx.branch_info(meta["branch"], wt)
     evs = read_jsonl(home / "events.jsonl")
     last_ev = f" | event {age(evs[-1]['t'])} ago" if evs else ""
@@ -32,6 +31,7 @@ def module_status(mod, home, a, lines, use):
     last_ev += f" | {tok}" if tok else ""
     lines.append(f"{mod}: " + " ".join(f"{k} {v}" for k, v in sorted(cnt.items())) + last_ev +
                  (f" | {meta['branch']} {mlast}" if mlast else "") + (f" @ {rel(mwt)}" if mwt else ""))
+    lines += [f"  ready: {', '.join(rd)}" for rd in [ready(cards, st)] if rd]
     stale_min = a.stale
     main = config.main_branch()
     for tid, s in st.items():

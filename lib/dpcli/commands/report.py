@@ -5,7 +5,9 @@ import sys
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import ID_RE, SEVERITY, add_event, by_default, count_sev, find_task, open_remarks, rev_tag
+from ..journal import (ID_RE, SEVERITY, add_event, all_modules, by_default, count_sev, find_task, open_remarks, rev_tag,
+                       task_states)
+from .feedback import rework_cap
 from ..util import CLI, DpError, now, read_json, rel, short, write_json
 
 REPORT_STATUS = {"done", "partial", "blocked", "failed"}
@@ -252,14 +254,24 @@ def show_review(a, p):
     print("\n".join(L))
 
 
+def review_target(a):
+    """(module, home, review file, task ID | None: a final module review — a module-level event)."""
+    mods = all_modules()
+    if ID_RE.match(a.id) or a.id not in mods:
+        mod, home = find_task(a.id)
+        return mod, home, home / "tasks" / f"{a.id}.review.json", a.id
+    if a.resolve:
+        raise DpError(f"{a.id}: a module review has no remarks to resolve: rework issues become tasks ({CLI} task new {a.id} …)")
+    return a.id, mods[a.id], mods[a.id] / "review.json", None
+
+
 def cmd_review(a):
     if a.template:
         print(json.dumps(REVIEW_TEMPLATE, ensure_ascii=False, indent=2))
         return
     if not a.id:
-        raise DpError("task ID required")
-    mod, home = find_task(a.id)
-    p = home / "tasks" / f"{a.id}.review.json"
+        raise DpError("task ID or module required")
+    mod, home, p, task = review_target(a)
     if a.resolve:
         return resolve_remarks(a, home, p)
     if a.show:
@@ -298,10 +310,11 @@ def cmd_review(a):
         r["head"] = gitx.git("rev-parse", "--short", "HEAD", cwd=cp)
     write_json(p, r)
     cnt = count_sev(r)
-    ev = add_event(home, a.id, "reviewed", r["by"], note=short(r["summary"], 160), verdict=a.verdict,
-                   issues={k: v for k, v in cnt.items() if v}, review=f"{config.plan_dir()}/{mod}/tasks/{a.id}.review.json")
+    ev = add_event(home, task, "reviewed", r["by"], note=short(r["summary"], 160), verdict=a.verdict,
+                   issues={k: v for k, v in cnt.items() if v}, review=f"{config.plan_dir()}/{mod}/{p.relative_to(home)}")
     print(f"{a.id}: {rev_tag(ev)} → {rel(p)}")
-    if a.verdict == "accept" and cnt["major"]:
+    print("".join(f"{w}\n" for w in rework_cap(home, task_states(home), a.id) if a.verdict == "rework"), end="")
+    if a.verdict == "accept" and cnt["major"] and task:
         print(f"{cnt['major']} major remark(s) stay open until: {CLI} review {a.id} --resolve <n> \"<task ID | commit | why not>\"")
 
 
@@ -312,7 +325,7 @@ def register(sp):
     q.add_argument("--full", action="store_true"); q.add_argument("--by")
     q.set_defaults(func=cmd_report)
 
-    q = sp.add_parser("review", help="reviewer verdict: review ID --verdict accept|rework --from r.json | --note … | --show | --template")
+    q = sp.add_parser("review", help="reviewer verdict: review ID|MODULE --verdict accept|rework --from r.json | --note … | --show | --template")
     q.add_argument("id", nargs="?"); q.add_argument("--verdict", choices=VERDICTS)
     q.add_argument("--from", dest="from_", metavar="FILE", help="review JSON (review --template), - = stdin")
     q.add_argument("--note", help="short review without a file (no issues) or summary for --from")

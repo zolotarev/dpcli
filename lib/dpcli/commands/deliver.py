@@ -374,6 +374,16 @@ def plan_title(mod):
     return mod
 
 
+def review_gate(mod, home, skip):
+    """deliver needs an accept module review (review <module>) newer than the last merged task."""
+    evs = read_jsonl(home / "events.jsonl")  # append-only: file order is time order, finer than the 1 s timestamps
+    last = max((i for i, e in enumerate(evs) if e.get("ev") == "merged"), default=-1)
+    revs = [e for e in evs[last + 1:] if e.get("ev") == "reviewed" and not e.get("task")]
+    if not skip and not (revs and revs[-1].get("verdict") == "accept"):
+        raise DpError(f"{mod}: no accept module review since the last merge: {CLI} task brief {mod} --review → "
+                      f"dp-reviewer → {CLI} review {mod} --verdict accept; skip: deliver --no-review")
+
+
 def cmd_deliver(a):
     pd = config.plan_dir()
     rel_dir = f"{pd}/{a.module}"
@@ -436,6 +446,7 @@ def cmd_deliver(a):
             f"tasks not accepted: {', '.join(open_)}" if open_ else "", f"unanswered questions: {', '.join(oq)}" if oq else "",
             *left) if x)
             + " (--force to deliver as is)")
+    review_gate(a.module, home, a.no_review)
     mcopy = gitx.copy_of(br)
     tag = archive_tag(a.module)
     if a.dry:
@@ -490,5 +501,6 @@ def register(sp):
     q.add_argument("--area", help="for --rerender: area, if the journal's module.json has none")
     q.add_argument("--force", action="store_true", help="deliver with open tasks, questions and review remarks")
     q.add_argument("--dry", action="store_true", help="only show what would happen")
+    q.add_argument("--no-review", dest="no_review", action="store_true", help="deliver without an accept module review (review <module>)")
     q.add_argument("--by")
     q.set_defaults(func=cmd_deliver)

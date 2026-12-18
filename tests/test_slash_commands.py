@@ -4,7 +4,7 @@ import unittest
 
 from helpers import DIST, Project
 
-ARGS = {"dp-status": "aa", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa",
+ARGS = {"dp-status": "aa", "dp-questions": "--module aa", "dp-digest": "--since 2h", "dp-deliver": "aa --no-review",
         "dp-update": "--check"}
 
 

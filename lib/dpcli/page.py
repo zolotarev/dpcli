@@ -8,7 +8,7 @@ from html import escape
 
 from . import config, gitx, reexec
 from .commands.feedback import _m, module_tokens, over_limit, safe_usage, stages
-from .journal import LIFECYCLE, open_questions, qtext, state_label, task_cards, task_states
+from .journal import LIFECYCLE, open_questions, qtext, ready, state_label, task_cards, task_states
 from .util import CLI, DpError, age, read_json, read_jsonl, short
 
 STALE_MIN = 40
@@ -107,7 +107,7 @@ def markdown(mods):
         cards, st, done = ms[m]
         u, (k, c) = use.get(m, {}), merged(st)
         L += ["", f"## {m}  {bar(k, c)} {k}/{c}" + (f" · {t}" if (t := module_tokens(u)) else "")]
-        L += [w for w in [over_limit(st, u)] if w] + ["| task | title | stage | idle | tokens |", "|---|---|---|---|---|"]
+        L += [w for w in [over_limit(st, u)] + [f"ready: {', '.join(rd)}" for rd in [ready(cards, st)] if rd] if w] + ["| task | title | stage | idle | tokens |", "|---|---|---|---|---|"]
         for t, s in st.items():
             tok = u.get("tasks", {}).get(t)
             cells = (t, short((cards.get(t) or {}).get("title") or "", 60).replace("|", "\\|"), f"{state_label(s)} {s.get('rev') or ''}".strip(),
@@ -132,7 +132,7 @@ def module_html(mod, home, use, state):
                  ago(s["last_t"], live), commit((cards.get(t) or {}).get("branch")), _m(tok) if tok else "")
         rows += "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>\n"
     roles = " · ".join(f"{r} {_m(use[r][0])} ({use[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in use)
-    info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else ""]
+    info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else "", f"ready: {', '.join(rd)}" if (rd := ready(cards, st)) else ""]
     warn = over_limit(st, use)
     k, c = merged(st)
     head = f"<b>{escape(mod)}</b> <progress value={k} max={c or 1}></progress> {k}/{c} " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))

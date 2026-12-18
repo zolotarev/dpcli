@@ -22,7 +22,7 @@ class TaskLimits(unittest.TestCase):
         turn = json.dumps({"type": "assistant", "message": {"usage": {"cache_read_input_tokens": 3_000_000}}})
         (d / "agent-1.jsonl").write_text(json.dumps({"type": "user", "message": {"content": "AA-1 dp-writer: T"}}) + "\n"
                                          + turn + "\n" + turn + "\n")
-        ev = next(self.p.root.rglob("events.jsonl"))
+        ev = next((self.p.root / "docs" / "plan").rglob("events.jsonl"))
         old = (dt.datetime.now() - dt.timedelta(minutes=90)).isoformat(timespec="seconds")
         ev.write_text("".join(json.dumps({**e, "t": old}) + "\n" if e.get("task") in ("AA-2", "AA-3") else json.dumps(e) + "\n"
                               for e in map(json.loads, ev.read_text().splitlines())))

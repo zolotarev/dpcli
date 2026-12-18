@@ -62,13 +62,13 @@ class Remarks(Base):
         self.assertIn("resolved: archive is removed", self.ok("review", "AA-1", "--show"))
         self.assertNotIn("remark", self.ok("status", "aa"))
         self.assertIn("remark 2 → archive is removed", self.ok("log", "AA-1"))
-        self.ok("deliver", "aa", "--into", "main")
+        self.ok("deliver", "aa", "--into", "main", "--no-review")
         self.assertIn("- archived items not filtered → archive is removed", (self.p.root / "docs/plan/aa/summary.md").read_text())
 
     def test_force_leaves_a_trace(self):
         self.review(MAJOR)
         self.close()
-        self.ok("deliver", "aa", "--into", "main", "--force")
+        self.ok("deliver", "aa", "--into", "main", "--no-review", "--force")
         self.assertIn("- archived items not filtered → open", (self.p.root / "docs/plan/aa/summary.md").read_text())
 
     def test_what_does_not_block(self):
@@ -76,11 +76,11 @@ class Remarks(Base):
         self.assertNotIn("remark", self.ok("status", "aa"))
         self.review(MINOR)
         self.close()
-        self.ok("deliver", "aa", "--into", "main", "--dry")
+        self.ok("deliver", "aa", "--into", "main", "--no-review", "--dry")
         f = self.mc / "docs/plan/aa/tasks/AA-1.review.json"  # recorded by an older dpcli
         f.write_text(json.dumps({"verdict": "accept", "summary": "s", "issues": [MAJOR]}))
         self.assertNotIn("remark", self.ok("status", "aa"))
-        self.ok("deliver", "aa", "--into", "main", "--dry")
+        self.ok("deliver", "aa", "--into", "main", "--no-review", "--dry")
 
 
 class Always(Base):
