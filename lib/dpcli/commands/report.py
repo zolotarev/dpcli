@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 from .. import config, gitx
-from ..journal import (ID_RE, SEVERITY, add_event, all_modules, by_default, count_sev, find_task, open_remarks, rev_tag,
-                       task_states)
+from ..journal import (ID_RE, SEVERITY, add_event, all_modules, by_default, count_sev, find_task, module_meta, open_remarks,
+                       rev_tag, task_states)
 from .feedback import rework_cap
 from ..util import CLI, DpError, now, read_json, rel, short, write_json
 
@@ -297,6 +297,8 @@ def cmd_review(a):
         r = {"verdict": a.verdict, "summary": a.note, "issues": []}
     r.setdefault("issues", [])
     errs = validate_review(r)
+    if not task and a.verdict == "accept" and not errs and count_sev(r)["major"]:
+        errs = ["a module accept with a major issue would lose it: --verdict rework, the issue becomes a task"]
     if errs:
         raise DpError(f"{a.id}: review rejected: " + "; ".join(errs))
     for i in r["issues"]:
@@ -306,11 +308,12 @@ def cmd_review(a):
     r["by"] = by_default(a)
     card = read_json(home / "tasks" / f"{a.id}.json") or {}
     cp = Path(card.get("copy") or "").expanduser()
-    if cp.is_dir():  # the next review of a rework looks only at what changed since this commit
+    if task and cp.is_dir():  # the next review of a rework looks only at what changed since this commit
         r["head"] = gitx.git("rev-parse", "--short", "HEAD", cwd=cp)
     write_json(p, r)
     cnt = count_sev(r)
-    ev = add_event(home, task, "reviewed", r["by"], note=short(r["summary"], 160), verdict=a.verdict,
+    head = None if task else gitx.git("rev-parse", module_meta(mod, home)["branch"])  # deliver: no later commits
+    ev = add_event(home, task, "reviewed", r["by"], head=head, note=short(r["summary"], 160), verdict=a.verdict,
                    issues={k: v for k, v in cnt.items() if v}, review=f"{config.plan_dir()}/{mod}/{p.relative_to(home)}")
     print(f"{a.id}: {rev_tag(ev)} → {rel(p)}")
     print("".join(f"{w}\n" for w in rework_cap(home, task_states(home), a.id) if a.verdict == "rework"), end="")

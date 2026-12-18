@@ -156,7 +156,7 @@ It also checks the PRs and issues this project sent with `contribute`: merged �
 - `roles` — roles of the project's own agents: `{name: {role: coordinator|executor|reviewer|status, review: bool}}`; the agent registry = `agents_dir` + `.claude/agents` with `dpcli_role` in frontmatter + `roles` (overrides); view with `dpcli agents`;
 - `docs` (`extra`, `exclude`, `types`, `statuses`, `max_kb`, `max_kb_mode`, `summary_max`, `registries`).
 
-**Notifications.** With `notify.url` set (empty by default — off), `decide --ask` and the `merged` event of a module's last card POST one short text to it (`<project>/<module>: Q3 waits for you`, `<project>/<module>: all cards merged`), timeout 5 s; an ntfy.sh topic URL (`https://ntfy.sh/<topic>`) pushes it to a phone. A failed send prints one line to stderr and never fails the command.
+**Notifications.** With `notify.url` set (empty by default — off), `decide --ask` and the `merged` event of a module's last card POST one short text to it (`<project>/<module>: Q3 waits for you`, `<project>/<module>: all cards merged`), timeout 5 s; an ntfy.sh topic URL (`https://ntfy.sh/<topic>`) pushes it to a phone. A failed send prints one line to stderr (the error type only: the URL is a secret) and never fails the command.
 
 ## Agents
 
@@ -280,7 +280,7 @@ The card (`<plan_dir>/<module>/tasks/<ID>.json`) is plain JSON: `id, module, typ
 
 `task brief` refuses (exit 1, list of what is missing) if the card has no `goal`, no `scope` or no checks at all — the card is not ready to be issued; `task new` warns about such gaps. `task new` and `task set` also warn when a `scope` or `dont_touch` entry matches no file of the base (a typo, or a new file) and when an unfinished task of any module has the same files in its scope. A check's `EXPECT` is parsed immediately in `task new`/`task set` (invalid — refusal).
 
-`task new --after ID` (repeatable; `task set <ID> after+=ID`) makes a card wait: `task brief` refuses while a task in its `after` has no `merged` event, naming the blockers and `status <module>`. Cards without `after` behave as before.
+`task new --after ID` (repeatable; `task set <ID> after+=ID`) makes a card wait: `task brief` refuses while a task in its `after` has no `merged` event, naming the blockers and `status <module>`. `task new` and `task set` refuse an unknown, cancelled or own ID in `after`; `event <ID> cancelled` names the cards waiting for it; a task whose module is delivered and removed no longer blocks. Cards without `after` behave as before.
 
 An acceptance check is `{name, cmd, expect, cwd?, timeout?}` or `{name, tests: "<filter>"}` (command from `checks.tests`). `EXPECT`:
 
@@ -337,7 +337,7 @@ Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (�
 
 A `major` remark of an accepting review stays open until `review <ID> --resolve <n> "…"` says what became of it (a task ID — checked to exist, a commit, or why it is not done). `status` lists open remarks, `deliver` refuses while there is one (`--force` — delivers as is, the remark goes into `summary.md` as open). The latest review of a task counts; reviews recorded before this rule do not block.
 
-Final module review: once the last card is merged, `task brief <module> --review` → a fresh `dp-reviewer` over the whole module diff → `review <module> --verdict accept|rework` (a module event; the file is `<plan_dir>/<module>/review.json`, no remarks to resolve: rework issues become tasks). `deliver` refuses until the latest module review after the last `merged` event is `accept`; `--no-review` skips the check.
+Final module review: once the last card is merged, `task brief <module> --review` → a fresh `dp-reviewer` over the whole module diff → `review <module> --verdict accept|rework` (a module event; the file is `<plan_dir>/<module>/review.json`, no remarks to resolve: rework issues become tasks, so `accept` with a `major` issue is refused). `deliver` refuses until the latest module review after the last `merged` event is `accept`, and when the module branch got direct commits after it (outside `<plan_dir>`; merges of the base do not count); `--no-review` skips the check.
 
 ### Plan, status, journal
 

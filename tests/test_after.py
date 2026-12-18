@@ -1,5 +1,6 @@
 """Task dependencies: `after` makes brief wait for merged tasks; status, --md, the page and progress name the ready ones."""
 import json
+import shutil
 import sys
 import unittest
 from pathlib import Path
@@ -67,6 +68,38 @@ class After(unittest.TestCase):
         self.assertIn("BB-1 dp-writer: T", q.ok("task", "brief", "BB-1"))
         self.assertEqual(q.ok("event", "BB-1", "started").splitlines()[-1], "bb: 0/1 cards merged · BB-1 started")
         self.assertNotIn("ready", q.ok("status") + q.ok("status", "--md") + q.ok("status", "--html"))
+
+    def test_after_that_can_never_merge_is_refused(self):
+        for bad, why in (("AA-99", "task AA-99 not found"), ("AA-2", "cannot wait for itself")):
+            for op in ("after=", "after+="):
+                code, _, err = self.p.run("task", "set", "AA-2", op + bad)
+                self.assertEqual(code, 1)
+                self.assertIn(why, err)
+        self.assertEqual(json.loads(self.p.ok("task", "show", "AA-2", "--json"))["after"], [])
+        code, _, err = self.p.run("task", "new", "aa", "--type", "dp-writer", "--no-copy", "--from", "-", input='{"after": ["AA-99"]}')
+        self.assertEqual(code, 1)
+        self.assertIn("task AA-99 not found", err)
+
+    def test_cancelled_dependency_is_said(self):
+        out = self.p.ok("event", "AA-1", "cancelled").splitlines()
+        self.assertIn("AA-3 waits for cancelled AA-1: .dpcli/dpcli task set AA-3 after-=AA-1", out)
+        self.assertTrue(out[-1].startswith("aa: "), out)  # the progress line stays last
+        self.assertNotIn("waits for", self.p.ok("event", "AA-3", "cancelled"))
+        code, _, err = self.p.run("task", "set", "AA-2", "after=AA-1")
+        self.assertEqual(code, 1)
+        self.assertIn("AA-1 is cancelled", err)
+
+    def test_delivered_module_no_longer_blocks(self):
+        self.p.ok("module", "init", "bb", "--code", "BB")
+        self.p.ok("task", "new", "bb", "--type", "dp-writer", "--title", "T", "--goal", "g", "--scope", ".",
+                  "--check", "c", "true", "exit=0", "--no-copy", "--after", "AA-1")
+        self.assertIn("waits for AA-1", self.p.run("task", "brief", "BB-1")[2])
+        shutil.rmtree(self.p.root / "docs/plan/aa")  # deliver folds the journal, gc removes the module copy
+        self.assertIn("BB-1 dp-writer: T", self.p.ok("task", "brief", "BB-1"))
+        self.assertIn("Review BB-1", self.p.ok("task", "brief", "BB-1", "--review"))
+        self.assertIn("  ready: BB-1", self.p.ok("status"))
+        self.p.ok("task", "new", "bb", "--type", "dp-writer", "--no-copy")
+        self.p.ok("task", "set", "BB-1", "after+=BB-2")  # the gone AA-1 stays in the list and is not checked again
 
 
 if __name__ == "__main__":

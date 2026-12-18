@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .. import agents, config, copies, gitx
 from ..journal import (ID_RE, add_event, addenda, all_modules, by_default, check_area, check_code, ensure_module, expect_arg, home_root,
-                       find_task, module_base, module_home, module_meta, reserved_codes, state_label, task_cards,
+                       find_task, module_base, module_home, module_meta, pending, reserved_codes, state_label, task_cards,
                        task_states, FINAL)
 from .accept import _pat, all_checks, check_bounds, path_in
 from ..util import CLI, DpError, Parser, hm, lang_commit, now, pretty, read_json, read_jsonl, rel, short, subgroup, write_json
@@ -65,7 +65,8 @@ def cmd_task_new(a):
         card["contracts"].append({"name": name, "version": ver or "?", "ref": contract_ref(name, meta)})
     card["scope"] += a.scope or []
     card["dont_touch"] += a.dont_touch or []
-    card["after"] += [t for t in a.after if find_task(t)]  # an unknown ID raises
+    card["after"] += a.after
+    check_after(a.id, card["after"])
     for f in a.test or []:
         card["accept"].append({"name": f, "tests": f})
     for name, cmd, exp in a.check or []:
@@ -116,6 +117,15 @@ def general_rules():
     if sel is None:
         return [f"Rules: {wf}, \"General rules\" (mandatory reading)."]
     return [f"Rules ({wf}; other sections only when the card points to them):"] + section_body(lines, heads, sel)[1:]
+
+
+def check_after(tid, ids):
+    """Refuse `after` tasks that can never be merged: unknown, cancelled or the task itself."""
+    for t in ids:
+        if t == tid:
+            raise DpError(f"after: {tid} cannot wait for itself")
+        if task_states(find_task(t)[1]).get(t, {}).get("status") == "cancelled":
+            raise DpError(f"after: {t} is cancelled")
 
 
 def check_plan_ref(mod, ref):
@@ -313,8 +323,8 @@ def cmd_task_brief(a):
     if miss:
         raise DpError(f"{a.id}: card not ready to hand out — missing: {', '.join(miss)} "
                       f"({CLI} task set {a.id} goal=… scope+=… | --check …)")
-    wait = [t for t in card.get("after") or [] if "merged" not in task_states(find_task(t)[1]).get(t, {}).get("seen", ())]
-    if wait and not a.review:
+    wait = [] if a.review else sorted(pending().intersection(card.get("after") or []))
+    if wait:
         raise DpError(f"{a.id}: waits for {', '.join(wait)} (not merged): {CLI} status {mod}; "
                       f"no longer needed — {CLI} task set {a.id} after-={wait[0]}")
     tid, cp, br, base = card["id"], card.get("copy"), card.get("branch"), card.get("base")
@@ -426,6 +436,8 @@ def cmd_task_set(a):
     validate_checks(card.get("accept"))
     if {"scope", "dont_touch"} & set(changed):
         check_bounds(card)
+    if "after" in changed:  # IDs already there were checked; their module may be delivered since
+        check_after(a.id, [t for t in card["after"] if t not in (before.get("after") or [])])
     if "plan_ref" in changed:
         check_plan_ref(mod, card.get("plan_ref"))
     if not changed:

@@ -1,6 +1,5 @@
 """Push notification on a gate: POST a short text to notify.url (an ntfy.sh topic works); empty url — off."""
 import sys
-import urllib.parse
 import urllib.request
 
 from . import config
@@ -13,4 +12,4 @@ def send(text):
     try:
         urllib.request.urlopen(urllib.request.Request(url, data=text.encode(), method="POST"), timeout=5).close()
     except Exception as e:  # a notification never fails the command
-        print(f"notify: not sent to {urllib.parse.urlsplit(url).hostname}: {e}", file=sys.stderr)  # path (ntfy topic) and user:pass are secrets
+        print(f"notify: not sent ({type(e).__name__}), check notify.url", file=sys.stderr)  # its text may quote the url: a secret

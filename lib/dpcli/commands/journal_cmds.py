@@ -21,9 +21,16 @@ def cmd_event(a):
     last = a.kind == "merged" and {t for t in task_cards(home) if (s := ev.get(t, {})).get("status") != "cancelled"
                                    and "merged" not in s.get("seen", ())} == {task}
     add_event(home, task, a.kind, by_default(a), note=a.note or "", commits=a.commit)
-    print(f"{task or mod}: {a.kind}" + (handover(mod, home) if a.kind == "merged" else "") + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
+    print(f"{task or mod}: {a.kind}" + (handover(mod, home) if a.kind == "merged" else waiters(task) if a.kind == "cancelled" else "") + (f"\n{progress(mod, home)}" if a.kind != "note" else ""))
     if last:
         notify.send(f"{config.project()}/{mod}: all cards merged")
+
+
+def waiters(task):
+    """Not started cards (any module) whose `after` names the cancelled task: nothing else would say why they never get ready."""
+    return "".join(f"\n{t} waits for cancelled {task}: {CLI} task set {t} after-={task}" for h in all_modules().values()
+                   for st in [task_states(h)] for t, c in task_cards(h).items()
+                   if task in ((c or {}).get("after") or []) and st.get(t, {}).get("status", "created") == "created")
 
 
 def handover(mod, home):

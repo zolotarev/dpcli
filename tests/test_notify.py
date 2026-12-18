@@ -76,6 +76,14 @@ class Notify(unittest.TestCase):
         self.assertEqual(len([x for x in err.splitlines() if "notify" in x]), 1, err)
         self.assertNotIn("secret-topic", out + err)
 
+    def test_bad_url_neither_fails_nor_leaks(self):
+        for url in ("ntfy.sh/secret-topic", "http://user:secret-pass@127.0.0.1/x", "http://[bad/secret"):
+            code, out, err = self.project(url).run("decide", "aa", "which?", "--ask", env=NO_PROXY)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(err.splitlines()), 1, err)
+            self.assertIn("notify: not sent", err)
+            self.assertNotIn("secret", out + err)
+
 
 if __name__ == "__main__":
     unittest.main()
