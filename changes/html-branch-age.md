@@ -1,0 +1,1 @@
+- status --html: a "last commit" column with the task branch's last commit and its age, as `status` shows it — executors commit between journal events, so "last event" alone made busy tasks look idle.
