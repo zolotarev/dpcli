@@ -3,7 +3,7 @@ import re
 import statistics
 
 from .. import config, context
-from ..journal import all_modules, task_cards
+from ..journal import FINAL, all_modules, open_questions, task_cards, task_states
 from ..util import CLI, DpError, append_jsonl, locked, now, read_json, read_jsonl, short, write_json
 
 # dpcli commands and frequent topics: unclustered frictions are grouped by the first one mentioned
@@ -284,14 +284,32 @@ def usage(mods):
     return out
 
 
-def module_tokens(mod, home, use=None):
-    """"12M tokens" its agents' context took, "" without logs; never fails: it goes on every progress line."""
+def safe_usage(mods):
+    """usage()'s per-module part; {} on any trouble with the logs: it goes on every progress line."""
     try:
-        use = (use if use is not None else usage({mod: home})[0]).get(mod, {})
+        return usage(mods)[0]
     except (OSError, ValueError, DpError):
-        return ""
+        return {}
+
+
+def module_tokens(use):
+    """"12M tokens" a module's agents' context took (its safe_usage entry), "" without logs."""
     n = sum(v[0] for k, v in use.items() if k != "tasks")
     return f"{_m(n)} tokens" if n else ""
+
+
+def over_limit(st, use):
+    """"⚠ over limit: AA-1 6M tokens, AA-2 95 min" for unfinished tasks past limits.task_tokens / task_minutes
+    (0 — off); minutes since the task's first event."""
+    import datetime as dt
+    mins, toks, out = config.get("limits.task_minutes", 0), config.get("limits.task_tokens", 0), []
+    for t, s in st.items():
+        if s["status"] in FINAL or "merged" in s.get("seen", ()) or not s.get("t0"):
+            continue
+        n, m = use.get("tasks", {}).get(t, 0), (dt.datetime.now() - dt.datetime.fromisoformat(s["t0"])).total_seconds() // 60
+        x = ([f"{_m(n)} tokens"] if toks and n > toks else []) + ([f"{m:.0f} min"] if mins and m > mins else [])
+        out += [" ".join([t, *x])] if x else []
+    return f"⚠ over limit: {', '.join(out)}" if out else ""
 
 
 def _log_ctx(f, since):
@@ -368,3 +386,17 @@ def _dispatch(a):
     elif a.sub in ("show", "fix", "wontfix", "reopen") and not a.id:
         raise DpError(f"{CLI} feedback {a.sub} <F-n{'|TOPIC' if a.sub == 'show' else ''}>")
     return cmd_feedback(a)
+
+
+def progress(mod, home):
+    """One line about the whole module: the coordinator forwards it to the main session after every step."""
+    ev = task_states(home)
+    st = {t: s for t in task_cards(home) if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
+    left = {t: s for t, s in st.items() if "merged" not in s.get("seen", ())}
+    new = sum(s["status"] == "created" for s in left.values())
+    active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
+    qs = ", ".join(q["id"] for q in open_questions(home))
+    use = safe_usage({mod: home}).get(mod, {})
+    tok, warn = module_tokens(use), over_limit(st, use)
+    return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
+                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + [x for x in (tok, warn) if x])

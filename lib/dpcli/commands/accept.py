@@ -13,8 +13,9 @@ import time
 from pathlib import Path
 
 from .. import agents, baseline, complexity, config, copies, gitx, reexec
-from ..journal import add_event, by_default, expect_arg, find_task, progress
+from ..journal import add_event, by_default, expect_arg, find_task
 from ..util import CLI, TIMED_OUT, DpError, die, now, read_json, read_jsonl, rel, run_bash, short, write_json
+from .feedback import progress
 from .jobs import job_start, qualify, tmux_args, tmux_opts
 
 

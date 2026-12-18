@@ -220,6 +220,8 @@ def task_states(home):
         s["last_t"] = ev.get("t")
         k = ev.get("ev")
         s["seen"].add(k)
+        if k != "created":
+            s.setdefault("t0", ev.get("t"))  # work began: limits.task_minutes counts from here
         if k in LIFECYCLE and not (k == "checked" and s["status"] in FINAL):
             s["status"] = k
             s["t"] = ev.get("t")
@@ -260,20 +262,6 @@ def state_label(s):
 def running(home):
     """IDs of started tasks that are neither merged nor cancelled."""
     return [t for t, s in task_states(home).items() if s["status"] not in ("created", "cancelled") and "merged" not in s["seen"]]
-
-
-def progress(mod, home):
-    """One line about the whole module: the coordinator forwards it to the main session after every step."""
-    ev = task_states(home)
-    st = {t: s for t in task_cards(home) if (s := ev.get(t, {"status": "created"}))["status"] != "cancelled"}
-    left = {t: s for t, s in st.items() if "merged" not in s.get("seen", ())}
-    new = sum(s["status"] == "created" for s in left.values())
-    active = [f"{t} {s['rev'] if s['status'] == 'reviewed' else s['status']}" for t, s in left.items() if s["status"] != "created"]
-    qs = ", ".join(q["id"] for q in open_questions(home))
-    from .commands.feedback import module_tokens
-    tok = module_tokens(mod, home)
-    return " · ".join([f"{mod}: {len(st) - len(left)}/{len(st)} cards merged"] + ([", ".join(active)] if active else [])
-                      + ([f"{new} not started"] if new else []) + ([f"gate {qs}"] if qs else []) + ([tok] if tok else []))
 
 
 def addenda(home, tid):

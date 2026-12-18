@@ -7,8 +7,9 @@ from pathlib import Path
 
 from .. import context
 from ..journal import (EVENT_KINDS, ID_RE, add_event, all_modules, by_default, ensure_module, find_task, module_home,
-                       open_questions, progress, qtext, question_answers, resolve_target, running)
+                       open_questions, qtext, question_answers, resolve_target, running)
 from ..util import CLI, DpError, age, append_jsonl, hm, locked, now, read_jsonl, short
+from .feedback import progress
 from .plan import DEFAULT_SECTION, plan_edit
 
 
