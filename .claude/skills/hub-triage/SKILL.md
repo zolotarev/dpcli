@@ -16,7 +16,7 @@ Hub: `zolotarev/dpcli` (`origin`). The `gh` default repo may be another remote: 
    - Same-repo branch: `git fetch origin <branch> && git switch <branch>`, then `git merge origin/main` if needed.
    - Fork: `git fetch origin pull/N/head:hub/pr-N && git switch hub/pr-N`.
    - Then the fix: a test first when it is a bug (CLAUDE.md), `changes/<name>.md`, never VERSION or CHANGELOG.md.
-   - Before pushing, run `python3 -m unittest discover -s tests`, `python3 tools/metrics.py --check` and `python3 tools/pr_checks.py origin/main`. All must be green.
+   - Before pushing, run `python3 tools/test.py`, `python3 tools/metrics.py --check` and `python3 tools/pr_checks.py origin/main`. All must be green.
 5. **Land.**
    - Same-repo: `git push origin <branch>`. The push starts test and review again. Accept → CI merges, bumps and tags.
    - Fork: `git push -u origin hub/pr-N`, then `gh pr create -B main -H hub/pr-N -l feedback -t "<title>" -b "Supersedes #N by @<author>, finished by the hub. <what changed>"`. Then `gh pr close N --comment "Thanks! Finished in #<new>."`.
