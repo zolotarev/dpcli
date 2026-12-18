@@ -1,1 +1,0 @@
-- Task dependencies: `task new --after ID` (repeatable; card field `after`, optional) — `task brief` refuses while an `after` task is not merged, naming the blockers; `status`, `status --md`, the status page and the progress line show the module's `ready` tasks.

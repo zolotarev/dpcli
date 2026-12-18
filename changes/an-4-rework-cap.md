@@ -1,1 +1,0 @@
-- Rework-round cap: from the `limits.rework_rounds`-th rework verdict of a task (default 3, 0 — off) `review` and the progress line add `⚠ <ID> rework round <n>: a fresh executor, or ask the user (decide --ask)` until it is accepted; nothing is stopped.

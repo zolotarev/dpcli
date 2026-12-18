@@ -1,1 +1,0 @@
-- `init` adds a `SubagentStop` hook (`hooks/stop_guard.py`): a dpcli executor stopping with neither a report/blocked event nor commits is sent back once with the command to finish.

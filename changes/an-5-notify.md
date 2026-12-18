@@ -1,1 +1,0 @@
-- `notify.url` (empty — off): `decide --ask` and the merge of a module's last card POST a short text to it (an ntfy.sh topic pushes it to a phone); a failed send prints one line and never fails the command.

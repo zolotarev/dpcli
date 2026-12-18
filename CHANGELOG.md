@@ -1,5 +1,12 @@
 # Changelog
 
+## 98
+- Task dependencies: `task new --after ID` (repeatable; card field `after`, optional) — `task brief` refuses while an `after` task is not merged, naming the blockers; `status`, `status --md`, the status page and the progress line show the module's `ready` tasks.
+- `init` adds a `SubagentStop` hook (`hooks/stop_guard.py`): a dpcli executor stopping with neither a report/blocked event nor commits is sent back once with the command to finish.
+- Final module review: `task brief <module> --review` writes a review package (plan sections, tasks, diff stat against the base) under `checks.log_dir` and briefs a reviewer over the whole module diff; `review <module> --verdict accept|rework` records it as a module event; `deliver` refuses without an `accept` module review after the last merge (`--no-review` skips).
+- Rework-round cap: from the `limits.rework_rounds`-th rework verdict of a task (default 3, 0 — off) `review` and the progress line add `⚠ <ID> rework round <n>: a fresh executor, or ask the user (decide --ask)` until it is accepted; nothing is stopped.
+- `notify.url` (empty — off): `decide --ask` and the merge of a module's last card POST a short text to it (an ntfy.sh topic pushes it to a phone); a failed send prints one line and never fails the command.
+
 ## 97
 - workflow: `lock gpu|cpu` only for a real GPU or heavy CPU job, never around a test suite or card check; card notes no longer prompt for a lock — a coordinator wrapped every suite check in `lock gpu`, serializing executors until accept timed out in the queue.
 
