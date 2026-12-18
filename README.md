@@ -108,7 +108,7 @@ See [ROADMAP.md](ROADMAP.md) for where this stands and [SECURITY.md](SECURITY.md
 
 ## Contributing
 
-The easiest way is to use dpcli: frictions become PRs on their own. Manual PRs are welcome too — see [CONTRIBUTING.md](CONTRIBUTING.md). Tests: `python3 -m unittest discover -s tests`.
+The easiest way is to use dpcli: frictions become PRs on their own. Manual PRs are welcome too — see [CONTRIBUTING.md](CONTRIBUTING.md). Tests: `python3 tools/test.py`.
 
 ## License
 

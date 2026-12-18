@@ -11,7 +11,7 @@ A portable process tool for projects run by Claude Code agents. User docs — [R
 - Python ≥ 3.10 standard library and git only; no new dependencies (Ollama for `search --sem` is optional).
 - Any change to the distribution → a `changes/<name>.md` file with its CHANGELOG line (`- …`). `VERSION` and `CHANGELOG.md` are the merge's (`tools/decide.py` bump; stale copies re-exec the main one by `VERSION`, `reexec.py`): a PR never edits them.
 - Fixing a friction: first a test that reproduces it, then the change.
-- Before committing: `python3 -m unittest discover -s tests` (~1 min), all green.
+- Before committing: `python3 tools/test.py` (the suite in parallel, ~1 min; one process: `python3 -m unittest discover -s tests`, ~7 min), all green.
 - Requirements come from agent feedback (`dp_feedback`, `harness:` notes) in projects that use dpcli; no data — no feature.
 - Output is for agents: terse, one fact per line, the next command as a hint; never truncate silently.
 - Journal compatibility: `events.jsonl` / `decisions.jsonl` are append-only; new fields are optional; old (incl. Russian) journals keep reading.

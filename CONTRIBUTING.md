@@ -21,7 +21,7 @@ CI first merges current `main` into the PR (a conflict sends it back), then runs
 
 Welcome as well. Before opening a PR:
 
-- `python3 -m unittest discover -s tests` is green (Python ≥ 3.10, standard library only — no new dependencies);
+- `python3 tools/test.py` (the suite in parallel) is green (Python ≥ 3.10, standard library only — no new dependencies);
 - a test reproduces the problem you fix;
 - `changes/<name>.md` has the CHANGELOG line; `VERSION` and `CHANGELOG.md` are untouched;
 - command output stays terse: it is read by agents, every extra line is paid for in tokens;
