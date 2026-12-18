@@ -1,1 +1,0 @@
-- The progress line ends with the tokens the module's agents took (`· 12M tokens`), `status` shows them per module and task; Claude Code's logs are read only as they grow, a line still being written waits for the next read.
