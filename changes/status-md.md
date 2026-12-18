@@ -1,1 +1,0 @@
-- `status --md [module]`: a markdown summary computed by dpcli — progress bars, questions, unfinished tasks with idle time and tokens, and one **Next** step with its reason; `/dp-status` shows it as is instead of retelling. The status page gets the same bars and Next; unreadable logs show as `tokens: unknown (…)`.

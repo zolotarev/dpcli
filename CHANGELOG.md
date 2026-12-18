@@ -1,5 +1,8 @@
 # Changelog
 
+## 95
+- `status --md [module]`: a markdown summary computed by dpcli — progress bars, questions, unfinished tasks with idle time and tokens, and one **Next** step with its reason; `/dp-status` shows it as is instead of retelling. The status page gets the same bars and Next; unreadable logs show as `tokens: unknown (…)`.
+
 ## 94
 - `limits.task_minutes` / `limits.task_tokens` (off by default): an unfinished task past one is flagged `⚠ over limit: <ID> …` in the progress line, `status` and the status page; nothing is stopped.
 
