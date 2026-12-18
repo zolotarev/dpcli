@@ -1,5 +1,8 @@
 # Changelog
 
+## 97
+- workflow: `lock gpu|cpu` only for a real GPU or heavy CPU job, never around a test suite or card check; card notes no longer prompt for a lock — a coordinator wrapped every suite check in `lock gpu`, serializing executors until accept timed out in the queue.
+
 ## 96
 - status --html: a "last commit" column with the task branch's last commit and its age, as `status` shows it — executors commit between journal events, so "last event" alone made busy tasks look idle.
 
