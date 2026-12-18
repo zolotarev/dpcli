@@ -6,7 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))  # also as `python3 -m unittest tests.test_module_review` from the root
-from helpers import Project  # noqa: E402
+from helpers import Project, git  # noqa: E402
 
 
 class ModuleReview(unittest.TestCase):
@@ -80,6 +80,35 @@ class ModuleReview(unittest.TestCase):
         code, _, err = self.p.run("review", "aa", "--resolve", "1", "x", cwd=self.mc)
         self.assertEqual(code, 1)
         self.assertIn("module review has no remarks", err)
+
+    def test_commit_after_the_review_makes_it_stale(self):
+        self.p.ok("review", "aa", "--verdict", "accept", "--note", "fine")  # from main: the module branch's commit counts
+        plan = self.mc / "docs/plan/aa.md"
+        plan.write_text(plan.read_text() + "note\n")
+        git("add", "docs/plan", cwd=self.mc)
+        git("commit", "-q", "-m", "plan and journal", cwd=self.mc)  # not the work under review
+        (self.p.root / "other.txt").write_text("x\n")
+        self.p.commit_all("other work")
+        self.ok("sync", "aa")  # neither is the base
+        self.p.ok("deliver", "aa", "--dry")
+        (self.mc / "late.txt").write_text("x\n")
+        self.p.commit_all("late fix", cwd=self.mc)
+        self.assertIn("commits after the module review", self.refused("--dry"))
+        self.p.ok("deliver", "aa", "--dry", "--no-review")
+        self.ok("review", "aa", "--verdict", "accept", "--note", "late fix fine")
+        self.p.ok("deliver", "aa", "--dry")
+
+    def test_review_without_head_still_counts(self):
+        with (self.mc / "docs/plan/aa/events.jsonl").open("a") as f:  # recorded by v98
+            f.write(json.dumps({"t": "2026-12-18T00:00:00", "by": "reviewer", "task": None, "ev": "reviewed", "verdict": "accept"}) + "\n")
+        self.p.ok("deliver", "aa", "--dry")
+
+    def test_accept_with_a_major_issue_is_refused(self):
+        r = json.dumps({"summary": "s", "issues": [{"file": "src.txt", "severity": "major", "what": "w", "fix": "f"}]})
+        code, _, err = self.p.run("review", "aa", "--verdict", "accept", "--from", "-", cwd=self.mc, input=r)
+        self.assertEqual(code, 1)
+        self.assertIn("accept with a major issue", err)
+        self.p.ok("review", "aa", "--verdict", "rework", "--from", "-", cwd=self.mc, input=r)
 
 
 if __name__ == "__main__":

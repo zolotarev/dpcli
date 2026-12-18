@@ -1,0 +1,3 @@
+- `notify.url`: a failed send prints only the error type (its text could quote the topic or password), a malformed URL no longer fails the command.
+- `after`: a task of a delivered and removed module no longer blocks `task brief` and `ready`; `task new` / `task set` refuse an unknown, cancelled or own ID; `event <ID> cancelled` names the cards waiting for it.
+- Final module review: `deliver` also refuses when the module branch got direct commits after the review (outside `plan_dir`; merges of the base do not count); `accept` with a `major` issue is refused — it would be lost.

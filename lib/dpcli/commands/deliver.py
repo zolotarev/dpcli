@@ -375,12 +375,19 @@ def plan_title(mod):
 
 
 def review_gate(mod, home, skip):
-    """deliver needs an accept module review (review <module>) newer than the last merged task."""
+    """deliver needs an accept module review (review <module>) newer than the last merged task and the last direct commit."""
+    if skip:
+        return
     evs = read_jsonl(home / "events.jsonl")  # append-only: file order is time order, finer than the 1 s timestamps
     last = max((i for i, e in enumerate(evs) if e.get("ev") == "merged"), default=-1)
     revs = [e for e in evs[last + 1:] if e.get("ev") == "reviewed" and not e.get("task")]
-    if not skip and not (revs and revs[-1].get("verdict") == "accept"):
-        raise DpError(f"{mod}: no accept module review since the last merge: {CLI} task brief {mod} --review → "
+    why = "" if revs and revs[-1].get("verdict") == "accept" else "no accept module review since the last merge"
+    head = not why and revs[-1].get("head")  # v98 recorded none
+    if head and gitx.git("rev-list", "--count", "--first-parent", "--no-merges", f"{head}..{module_meta(mod, home)['branch']}",
+                         "--", ".", f":(exclude){config.plan_dir()}", cwd=gitx.toplevel()) != "0":  # plans and journals are not the work
+        why = "commits after the module review"
+    if why:
+        raise DpError(f"{mod}: {why}: {CLI} task brief {mod} --review → "
                       f"dp-reviewer → {CLI} review {mod} --verdict accept; skip: deliver --no-review")
 
 

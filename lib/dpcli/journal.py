@@ -226,12 +226,17 @@ def task_states(home):
     return st
 
 
+def pending():
+    """IDs of every module's tasks without a `merged` event. A task that is gone went with its delivered module: not pending."""
+    return {t for h in all_modules().values() for st in [task_states(h)] for t in task_cards(h) if "merged" not in st.get(t, {}).get("seen", ())}
+
+
 def ready(cards, st):
     """Cards not started whose `after` tasks (any module) are all merged; [] in a module without `after`: all are ready."""
     if not any((c or {}).get("after") for c in cards.values()):
         return []
-    done = {t for h in all_modules().values() for t, s in task_states(h).items() if "merged" in s["seen"]}
-    return [t for t, c in cards.items() if st.get(t, {}).get("status", "created") == "created" and set((c or {}).get("after") or []) <= done]
+    wait = pending()
+    return [t for t, c in cards.items() if st.get(t, {}).get("status", "created") == "created" and wait.isdisjoint((c or {}).get("after") or [])]
 
 
 def unmerged(card, s, target):
