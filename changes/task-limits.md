@@ -1,1 +1,0 @@
-- `limits.task_minutes` / `limits.task_tokens` (off by default): an unfinished task past one is flagged `⚠ over limit: <ID> …` in the progress line, `status` and the status page; nothing is stopped.
