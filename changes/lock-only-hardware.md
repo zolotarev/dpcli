@@ -1,0 +1,1 @@
+- workflow: `lock gpu|cpu` only for a real GPU or heavy CPU job, never around a test suite or card check; card notes no longer prompt for a lock — a coordinator wrapped every suite check in `lock gpu`, serializing executors until accept timed out in the queue.
