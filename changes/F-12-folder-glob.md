@@ -1,1 +1,0 @@
-- Scope and dont_touch: a folder glob with a trailing slash (`db/*_grid/`) covers the files inside; it matched nothing — a false `outside scope` warning, and in `dont_touch` no protection at all.

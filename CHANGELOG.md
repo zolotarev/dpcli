@@ -1,5 +1,8 @@
 # Changelog
 
+## 104
+- Scope and dont_touch: a folder glob with a trailing slash (`db/*_grid/`) covers the files inside; it matched nothing — a false `outside scope` warning, and in `dont_touch` no protection at all.
+
 ## 103
 - dp-retro `cost.py`: weighted cost per agent type (cache reads ×0.1, writes ×1.25 or ×2, output ×5) — what coordination and review cost next to the code; raw context overstates long cached sessions.
 - `lock`: a nested `lock` of the same resource runs its command at once; with one slot (or gpu) it waited for itself.
