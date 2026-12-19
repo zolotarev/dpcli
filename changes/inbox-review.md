@@ -1,0 +1,1 @@
+- `inbox <ID>` shows a review of the task with the command that prints its remarks: an executor sent back for rework saw `nothing new` and searched the journal files.
