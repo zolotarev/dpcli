@@ -10,6 +10,7 @@ from ..mdsec import find_section, section_body, section_end, toc
 from ..mdsec import headings as plan_headings
 from ..util import CLI, DpError, lang_commit, lang_text, read_json, read_jsonl, rel, short
 
+SECTION_ID = re.compile(r"[A-Za-z]+-[\w.-]+(@[\w.]+)?")
 DEFAULT_SECTION = lang_text("User decisions", "Решения пользователя")
 _DEFAULT_ALTS = ("User decisions", "Решения пользователя")
 
@@ -44,23 +45,27 @@ def cmd_plan(a):
         for t in toc(lines, heads, a.depth):
             print(t)
         return
-    sel = find_section(heads, a.section)
-    q = a.section.strip()
-    if sel is None and heads and re.fullmatch(r"[A-Za-z]+-[\w.-]+", q):  # an ID named in the text, not in a heading
+    ids = re.split(r"[,;\s]+", a.section.strip(" ,;"))  # "C-1@2, C-3": IDs as a card lists them
+    for q in [x.split("@")[0] for x in ids] if all(SECTION_ID.fullmatch(x) for x in ids) else [a.section.strip()]:
+        print("\n".join(section_text(a, path, lines, heads, q)))
+
+
+def section_text(a, path, lines, heads, q):
+    sel = find_section(heads, q)
+    if sel is None and heads and SECTION_ID.fullmatch(q):  # an ID named in the text, not in a heading
         word = re.compile(rf"(?<![\w-]){re.escape(q)}(?![\w-])")
         hit = next((i for i, ln in enumerate(lines) if word.search(ln)), None)
         if hit is not None:
             above = [n for n, (j, _, _) in enumerate(heads) if j <= hit]
             if not above:  # front matter / preamble: no section owns it, print the whole file
-                print("\n".join(lines))
-                return
+                return lines
             sel = above[-1]
     if sel is None:
-        other = path.parent / f"{a.section.strip()}.md"  # cards name another contracts file as if it were a section
-        raise DpError(f"section \"{a.section.strip()}\" not found; table of contents: {CLI} plan {a.target}"
+        other = path.parent / f"{q}.md"  # cards name another contracts file as if it were a section
+        raise DpError(f"section \"{q}\" not found; table of contents: {CLI} plan {a.target}"
                       + (" --contracts" if a.contracts else "")
                       + (f"; it is a file: {CLI} plan {rel(other)}" if other.is_file() and other != path else ""))
-    print("\n".join(section_body(lines, heads, sel, a.max)))
+    return section_body(lines, heads, sel, a.max)
 
 
 def plan_edit(target, section, contracts=False, append=None, replace=None, set_=None, create=False, all_=False, skip_if=None):
@@ -212,7 +217,7 @@ def cmd_render(a):
 
 def register(sp):
     q = sp.add_parser("plan", help="plan table of contents or section (number from TOC or heading prefix); plan edit: edit")
-    q.add_argument("target", metavar="module|FILE.md|edit"); q.add_argument("section", nargs="*", help="number or heading; several words need no quotes")
+    q.add_argument("target", metavar="module|FILE.md|edit"); q.add_argument("section", nargs="*", help="number or heading; several words need no quotes; IDs: C-1,C-3")
     q.add_argument("--contracts", action="store_true", help="module contracts file instead of plan")
     q.add_argument("--append", metavar="TEXT", help="edit: append to end of section")
     q.add_argument("--replace", nargs=2, metavar=("OLD", "NEW"),

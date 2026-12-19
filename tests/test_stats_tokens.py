@@ -70,6 +70,17 @@ class RepeatedLines(unittest.TestCase):
         self.assertEqual(self.cost(), ["2", "1500k", "3.0", "0.0", "0.2", "100%"])
         self.assertIn("main sessions (all modules): 3M in 1", self.p.ok("stats", "--tokens"))
 
+    def test_weighted_cost_per_agent_type(self):
+        self.write(self.answer("a", 1_000_000, 0))  # 0.1 read + 0.5 output
+        sub = self.logs / "s1" / "subagents"
+        sub.mkdir(parents=True)
+        (sub / "agent-x.jsonl").write_text(json.dumps(self.answer("b", 0, 1_000_000)) + "\n")  # 1.25 write + 0.5 output
+        (sub / "agent-x.meta.json").write_text(json.dumps({"agentType": "dp-reviewer"}))
+        r = subprocess.run([sys.executable, str(REPO / "skills/dp-retro/cost.py"), "--dir", str(self.p.root)],
+                           env=self.p.env(), capture_output=True, text=True)
+        rows = {x.split()[0]: x.split()[1:] for x in r.stdout.splitlines() if x.startswith(("dp-reviewer ", "main "))}
+        self.assertEqual(rows["dp-reviewer"], ["1", "1", "1.8", "74%"], r.stdout)
+
     def test_rebilled_context(self):
         self.write(self.answer("a", 0, 1_000_000), self.answer("b", 200_000, 900_000))
         self.assertEqual(self.cost()[3], "0.8")

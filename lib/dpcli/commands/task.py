@@ -10,6 +10,7 @@ from ..journal import (ID_RE, add_event, addenda, all_modules, by_default, check
                        find_task, module_base, module_home, module_meta, pending, reserved_codes, state_label, task_cards,
                        task_states, FINAL)
 from .accept import _pat, all_checks, check_bounds, path_in
+from .plan import plan_path
 from ..util import CLI, DpError, Parser, hm, lang_commit, now, pretty, read_json, read_jsonl, rel, short, subgroup, write_json
 
 CARD_TEMPLATE = {
@@ -133,7 +134,6 @@ def check_plan_ref(mod, ref):
     if not ref:
         return
     from ..mdsec import find_section, headings
-    from .plan import plan_path
     try:
         path = plan_path(mod)
     except DpError:
@@ -280,7 +280,6 @@ def _fit(items, room):
 
 def module_review_brief(mod, home):
     """Final module review: a package file (plan sections, tasks, diff stat against the base) and the brief."""
-    from .plan import plan_path
     from ..mdsec import headings, toc
     meta = module_meta(mod, home)
     br, base = meta["branch"], module_base(meta)

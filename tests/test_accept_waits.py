@@ -72,6 +72,12 @@ class AcceptWithoutWaits(unittest.TestCase):
         self.assertIn("hello-from-lock", out)
         self.assertFalse(log.exists(), "lock must not open a tmux window without --tmux")
 
+    def test_nested_lock_does_not_wait_for_itself(self):
+        cli = str(self.p.root / ".dpcli" / "dpcli")
+        env = {"DPCLI_CPU_SLOTS": "1"}
+        out = self.p.ok("lock", "cpu", "outer", "--", cli, "lock", "cpu", "inner", "--timeout", "2", "--", "echo", "inner-ran", env=env)
+        self.assertIn("inner-ran", out)
+
     def test_job_names_are_per_copy(self):
         copy = self.p.copies / "other"
         git("worktree", "add", "-q", "-b", "x", str(copy), "main", cwd=self.p.root)

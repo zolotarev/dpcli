@@ -1,4 +1,5 @@
 """feedback (friction ledger: collect, dedup, clusters, triage, fix) and stats (durations, rework, frictions)."""
+import datetime as dt
 import re
 import statistics
 from collections import Counter
@@ -335,7 +336,6 @@ def module_tokens(use):
 def over_limit(st, use):
     """"⚠ over limit: AA-1 6M tokens, AA-2 95 min" for unfinished tasks past limits.task_tokens / task_minutes
     (0 — off); minutes since the task's first event."""
-    import datetime as dt
     mins, toks, out = config.get("limits.task_minutes", 0), config.get("limits.task_tokens", 0), []
     for t, s in st.items():
         if s["status"] in FINAL or "merged" in s.get("seen", ()) or not s.get("t0"):
@@ -394,7 +394,6 @@ def _m(n):
 
 
 def _hours(t0, t1):
-    import datetime as dt
     try:
         return (dt.datetime.fromisoformat(t1) - dt.datetime.fromisoformat(t0)).total_seconds() / 3600
     except ValueError:
