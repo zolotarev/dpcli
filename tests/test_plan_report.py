@@ -61,6 +61,17 @@ class PlanSections(unittest.TestCase):
         self.assertIn("plan pf --contracts", err)  # the table of contents of the same file
         self.assertIn("docs/contracts/cli.md", err)
 
+    def test_several_contract_ids_in_one_call(self):
+        d = self.p.root / "docs" / "contracts"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "pf.md").write_text("# C\n## C-1 Api\none\n## C-2 Bus\ntwo\n## C-3 Db\nthree\n", encoding="utf-8")
+        for q in (["C-1,C-3"], ["C-1@2,", "C-3"], ["C-1", "C-3"]):
+            out = self.p.ok("plan", "pf", *q, "--contracts")
+            self.assertEqual([w in out for w in ("one", "two", "three")], [True, False, True], q)
+        code, out, err = self.p.run("plan", "pf", "C-2,C-9", "--contracts")  # the found ones are still printed
+        self.assertEqual((code, "two" in out), (1, True))
+        self.assertIn("C-9", err)
+
     def test_contract_named_only_in_text_found(self):
         d = self.p.root / "docs" / "contracts"
         d.mkdir(parents=True, exist_ok=True)

@@ -343,6 +343,9 @@ def cmd_lock(a):
     tm_args = argparse.Namespace(no_tmux="--tmux" not in head,
                                  tmux_session=head[head.index("--tmux-session") + 1] if "--tmux-session" in head else None)
     tm = tmux_opts(tm_args)
+    held = os.environ.get("DPCLI_LOCKS_HELD", "").split()
+    if res in held:  # nested: the outer lock already covers this command, a second one would wait for itself
+        sys.exit(subprocess.run(cmd).returncode)
     slots = lock_slots(res)
     deadline = time.time() + timeout if timeout else None
     got, said = None, False
@@ -369,6 +372,7 @@ def cmd_lock(a):
                       file=sys.stderr, flush=True)
             time.sleep(0.2)
     f, lp = got
+    os.environ["DPCLI_LOCKS_HELD"] = " ".join([*held, res])
     ip = Path(str(lp) + ".info")
     ip.write_text(json.dumps({"holder": holder, "pid": os.getpid(), "cmd": " ".join(cmd)[:200], "since": now(), "cwd": os.getcwd()}))
     if tm and re.fullmatch(r"[\w.-]+", holder):  # command runs in a tmux window, the lock stays here; wait by PID, code from .rc
@@ -385,18 +389,13 @@ def cmd_lock(a):
             rc = int(rcf.read_text().strip()) if rcf.exists() else 143
         except (OSError, ValueError):
             rc = 1
-        ip.unlink(missing_ok=True)
-        f.close()
-        sys.exit(rc)
-    child = subprocess.Popen(cmd)
-    for sg in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sg, lambda sig, _: child.send_signal(sig))
-    try:
+    else:
+        child = subprocess.Popen(cmd)
+        for sg in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sg, lambda sig, _: child.send_signal(sig))
         rc = child.wait()
-    finally:
-        ip.unlink(missing_ok=True)
-        f.close()
-    sys.exit(rc)
+    ip.unlink(missing_ok=True)
+    sys.exit(rc)  # the lock is released with f
 
 
 def register(sp):

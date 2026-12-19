@@ -344,7 +344,7 @@ Final module review: once the last card is merged, `task brief <module> --review
 ### Plan, status, journal
 
 ```
-.dpcli/dpcli plan <module|file.md> [<number|heading start>] [--contracts] [--depth 3] [--max 150]   # table of contents or a section
+.dpcli/dpcli plan <module|file.md> [<number|heading start|C-1,C-3>] [--contracts] [--depth 3] [--max 150]   # table of contents or a section
 .dpcli/dpcli plan edit <module|file.md> <section> --append "text" | --replace OLD NEW [--all] | --set [FILE|-]  [--contracts] [--commit]
 .dpcli/dpcli status [<module>] [--full] [--stale 40] [--since 30m|2h|today]
 .dpcli/dpcli digest [--since today|DATE|2h]
