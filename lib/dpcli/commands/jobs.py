@@ -1,5 +1,6 @@
 """job (long runs without polling by process name, tmux window) and lock (shared locks: gpu = one holder, cpu = N slots)."""
 import argparse
+import contextlib
 import datetime as dt
 import json
 import os
@@ -370,6 +371,8 @@ def cmd_lock(a):
                     who = "another process"
                 print(f"lock {res}: waiting, held by {who}" + (f" (+{len(slots) - 1} more slots)" if len(slots) > 1 else ""),
                       file=sys.stderr, flush=True)
+            with contextlib.suppress(KeyError, OSError):  # set by accept: the check's timeout stands while this file is fresh
+                Path(os.environ["DPCLI_WAITING"]).touch()
             time.sleep(0.2)
     f, lp = got
     os.environ["DPCLI_LOCKS_HELD"] = " ".join([*held, res])

@@ -72,6 +72,19 @@ class AcceptWithoutWaits(unittest.TestCase):
         self.assertIn("hello-from-lock", out)
         self.assertFalse(log.exists(), "lock must not open a tmux window without --tmux")
 
+    def test_waiting_for_a_lock_does_not_count_into_the_check_timeout(self):
+        cli, env = str(self.p.root / ".dpcli" / "dpcli"), {"DPCLI_CPU_SLOTS": "1"}
+        self.p.ok("task", "set", "AA-1", "--check", "slow", f"{cli} lock cpu t -- echo ran", "exit=0", "--check-timeout", "slow", "2")
+        self.p.ok("task", "set", "AA-1", "--check", "hang", f"{cli} lock cpu t -- sleep 30", "exit=0", "--check-timeout", "hang", "2")
+        holder = subprocess.Popen([cli, "lock", "cpu", "other", "--", "sh", "-c", "echo held; sleep 6"], cwd=self.p.root,
+                                  env={**self.p.env(), **env}, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(holder.stdout.close)
+        self.addCleanup(holder.wait)
+        self.assertEqual(holder.stdout.readline(), "held\n")
+        self.assertIn("PASS slow", self.p.run("accept", "AA-1", "--dry", "--fg", "--only", "slow", env=env)[1])
+        out = self.p.run("accept", "AA-1", "--dry", "--fg", "--only", "hang", env=env)[1]
+        self.assertIn("timeout 2 s", out)  # with the slot the clock runs again
+
     def test_nested_lock_does_not_wait_for_itself(self):
         cli = str(self.p.root / ".dpcli" / "dpcli")
         env = {"DPCLI_CPU_SLOTS": "1"}

@@ -1,0 +1,1 @@
+- `accept`: the time a check waits for a `dpcli lock` slot does not count into its timeout. A check of seconds failed by timeout behind someone else's long run, and the rerun queued again.
