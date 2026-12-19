@@ -411,17 +411,13 @@ def base_row(kind, name, log, r):
 
 def accept_bg(a, cwd, logdir):
     """Background run (long checks) via job; the job re-runs the same command (accept, land, report --check) to its end."""
-    skip = {"--bg", "--fg"}
+    skip = {"--bg", "--fg", "--tmux", "--no-tmux"}
     argv, it = [], iter(sys.argv[1:])
     for x in it:
-        if x in skip:
+        if x in skip or x.startswith(("--tmux-session=", "--timeout=")):
             continue
         if x in ("--timeout", "--tmux-session"):
             next(it, None)
-            continue
-        if x in ("--tmux", "--no-tmux") or x.startswith("--tmux-session="):
-            continue
-        if x.startswith("--timeout="):
             continue
         argv.append(x)
     short_name = f"dp-accept-{a.id}"  # job names are per copy; `job wait` from this copy finds it by the short name
@@ -430,7 +426,11 @@ def accept_bg(a, cwd, logdir):
         job_start(name, a.timeout, [*reexec.self_cmd(), *argv, "--fg", *([] if a.resume else ["--cwd", str(cwd)])], tmux_opts(a))
     except DpError as e:
         die(str(e))
-    print(f"wait: {CLI} job wait {short_name} {a.timeout}; result in events ({CLI} log {a.id}), logs in {rel(logdir)}")
+    wait = f"{CLI} job wait {short_name} {a.timeout}"
+    if a.resume:  # an executor took the exit for the end and answered "reported" with no report filed
+        print(f"NOT done yet: {argv[0]} {a.id} goes on in the job. Answer only after its result: {wait}")
+    else:
+        print(f"wait: {wait}; result in events ({CLI} log {a.id}), logs in {rel(logdir)}")
     sys.exit(0)
 
 
