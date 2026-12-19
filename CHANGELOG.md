@@ -1,5 +1,8 @@
 # Changelog
 
+## 100
+- Prompts: trimmed repeated and wordy lines in the workflow template and the coordinator agent (−93 tokens per run).
+
 ## 99
 - `notify.url`: a failed send prints only the error type (its text could quote the topic or password), a malformed URL no longer fails the command.
 - `after`: a task of a delivered and removed module no longer blocks `task brief` and `ready`; `task new` / `task set` refuse an unknown, cancelled or own ID; `event <ID> cancelled` names the cards waiting for it.
