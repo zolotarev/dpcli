@@ -110,7 +110,7 @@ def update_dist(a):
             run("git", "checkout", "-q", "-B", "main", cwd=dist)  # the release as branch main, not a detached tag
         if not a.check and run(sys.executable, str(dist / "dpcli"), "init", "--check", cwd=root).returncode:
             # the version is current but .claude/ is not (dpcli changed in place, or init never ran): re-render
-            h, err = render_and_commit(root, f"dpcli v{VERSION}")
+            h, err = render_and_commit(root, f"dpcli v{VERSION}", a.auto)
             if err:
                 return [f"dpcli v{VERSION}: .claude is stale and init failed — fix and run {CLI} init: {err}"]
             if run(sys.executable, str(dist / "dpcli"), "init", "--check", cwd=root).returncode:
@@ -123,7 +123,7 @@ def update_dist(a):
     r = run("git", "checkout", "-q", "-B", "main", f"v{target}", cwd=dist)
     if r.returncode:
         return [f"update: checkout v{target} failed: {r.stderr.strip()}"]
-    h, err = render_and_commit(root, f"dpcli v{target}")
+    h, err = render_and_commit(root, f"dpcli v{target}", a.auto)
     if err:
         return [f"update: v{target} checked out, but init failed — fix and run {CLI} init: {err}"]
     notes = changelog(dist, f"v{target}", VERSION, target)
@@ -138,10 +138,10 @@ def committed(h):
     return f", committed {h}" if h else ""
 
 
-def render_and_commit(root, msg):
+def render_and_commit(root, msg, auto):
     """init + commit of the generated files.
-    -> (commit hash, "" when nothing changed, None when held off a protected main, [paths] when the user had
-    uncommitted edits there before init — never committed for them; None | init's error)."""
+    -> (commit hash, "" when nothing changed, None when held off by protect_main (on main; an auto
+    update — on any branch), [paths] when the user had uncommitted edits there before init — never committed for them; None | init's error)."""
     wf = config.repo_path(config.get("workflow"), root=root).resolve()
     extra = [str(wf.relative_to(root.resolve()))] if root.resolve() in wf.parents else []  # outside the repo: not ours to commit
     status = lambda paths: [l[3:] for l in run("git", "status", "--porcelain", "--", *paths, cwd=root).stdout.splitlines()]  # noqa: E731
@@ -153,7 +153,7 @@ def render_and_commit(root, msg):
     if own:
         return own, None
     if status(paths):
-        if config.get("protect_main") and run("git", "branch", "--show-current", cwd=root).stdout.strip() == config.main_branch():
+        if config.get("protect_main") and (auto or run("git", "branch", "--show-current", cwd=root).stdout.strip() == config.main_branch()):
             return None, None
         return gitx.commit_paths(root, paths, lang_commit(msg, msg)), None
     return "", None
