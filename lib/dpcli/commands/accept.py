@@ -206,7 +206,7 @@ def _hit(path, pat):
     p = pat.rstrip("/").removeprefix("./")
     if path == p or path.startswith(p + "/"):  # literal first: router directories like [slug] are names
         return True
-    return any(ch in pat for ch in "*?[") and (fnmatch.fnmatch(path, pat) or fnmatch.fnmatch(path, pat.replace("**/", "")))
+    return any(ch in pat for ch in "*?[") and any(fnmatch.fnmatch(path, g) for g in (pat, pat.replace("**/", ""), p + "/*"))
 
 
 def path_in(path, pats):
