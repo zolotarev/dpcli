@@ -1,5 +1,8 @@
 # Changelog
 
+## 102
+- `report --check` and `land` going to the background say `NOT done yet` and to answer only after the job's result: an executor could answer `reported` before the report was filed.
+
 ## 101
 - `land <ID>`: the steps after acceptance in one call — `accepted` (by an accept review, or `--by-report`), merge into the module branch, the checks there, `merged`. Stops at the first failure (no acceptance, commits after it, a conflict, a FAIL after the merge); run again, it goes on from there.
 - `report <ID> --check`: the executor's finish in one call — `task sync`, `accept --dry`, the report; a conflict or a FAIL files nothing. `report` fills in missing `checks` (only a PASS on the committed code) and `commits` itself.
