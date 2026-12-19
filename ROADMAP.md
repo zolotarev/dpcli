@@ -29,4 +29,6 @@ flowchart LR
 
 Experiment: the "General rules" line about `ast-grep outline` (file structure instead of whole files: 4–14% of their size; `cat`/`sed` were 52% of subagents' Bash output in measured logs). Compare `stats --tokens` per task before and after; no visible gain — delete the line.
 
+Experiment: known steps in one call — `land` and `report --check` (the idea of HarnessMM, arXiv 2610.32813: no model turn for a step already decided). Before, in measured logs (3 coordinators, 15 executors): steps between acceptance and `merged` took 33 of 163 coordinator turns, about 25% of their context tokens; writing and filing the report — about 8% of the executors'. Compare `stats --tokens` per task and rework rounds over the next two modules; no visible gain or more rework — delete them.
+
 Order follows the ledgers of projects using dpcli: `feedback` issues and their `+1`s. A fix is confirmed when the same friction stops coming back (`⚠ after fix`).

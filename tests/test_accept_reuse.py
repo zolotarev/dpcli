@@ -92,6 +92,15 @@ class Reuse(unittest.TestCase):
         self.merge(self.tid)
         self.assertEqual(self.count(), 2)
 
+    def test_long_check_taken_ready_stays_in_the_foreground(self):
+        self.p.ok("accept", self.tid, "--dry", cwd=self.tc)
+        res = self.tc / "build/dpcli" / self.tid / "results.json"
+        d = json.loads(res.read_text())
+        d["c"]["dur"] = 500
+        res.write_text(json.dumps(d))
+        self.assertNotIn("background", self.p.ok("accept", self.tid, "--dry", cwd=self.tc))
+        self.assertIn("background", self.p.ok("accept", self.tid, "--dry", "--fresh", cwd=self.tc))
+
     def test_failed_result_is_not_reused(self):
         self.p.ok("task", "set", self.tid, "--drop-check", "c", cwd=self.mc)
         self.p.ok("task", "set", self.tid, "--check", "c", f"echo x >> {self.runs}; false", "exit=0", cwd=self.mc)

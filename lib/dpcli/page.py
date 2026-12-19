@@ -7,7 +7,7 @@ import threading
 from html import escape
 
 from . import config, gitx, reexec
-from .commands.feedback import _m, module_tokens, over_limit, safe_usage, stages
+from .commands.feedback import _m, module_tokens, over_limit, safe_usage, span, stages, task_times
 from .journal import LIFECYCLE, open_questions, qtext, ready, state_label, task_cards, task_states
 from .util import CLI, DpError, age, read_json, read_jsonl, short
 
@@ -122,22 +122,23 @@ def markdown(mods):
 def module_html(mod, home, use, state):
     """(open?, html); state — module_state(home)."""
     (cards, st, done), qs = state, open_questions(home)
-    rows, count = "", {}
+    (times, total), rows, count = task_times(home), "", {}
     for t, s in sorted(st.items(), key=lambda kv: (kv[0] in done, -LIFECYCLE.index(kv[1]["status"]))):
         stage, tok = state_label(s), use.get("tasks", {}).get(t)
         count[stage] = count.get(stage, 0) + 1
         live = t not in done and s["status"] != "created"
         note = f'<br><span class="dim">{escape(short(s["note"], 200))}</span>' if s.get("note") and s["status"] == "blocked" else ""
         cells = (escape(t), escape((cards.get(t) or {}).get("title") or "") + note, escape(f"{stage} {s.get('rev') or ''}"),
-                 ago(s["last_t"], live), commit((cards.get(t) or {}).get("branch")), _m(tok) if tok else "")
+                 ago(s["last_t"], live), commit((cards.get(t) or {}).get("branch")), span(*times[t]) if t in times else "",
+                 _m(tok) if tok else "")
         rows += "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>\n"
     roles = " · ".join(f"{r} {_m(use[r][0])} ({use[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in use)
-    info = [stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else "", f"ready: {', '.join(rd)}" if (rd := ready(cards, st)) else ""]
+    info = [total, stages(read_jsonl(home / "events.jsonl")).strip(), f"tokens: {roles}" if roles else "", f"ready: {', '.join(rd)}" if (rd := ready(cards, st)) else ""]
     warn = over_limit(st, use)
     k, c = merged(st)
     head = f"<b>{escape(mod)}</b> <progress value={k} max={c or 1}></progress> {k}/{c} " + escape(" · ".join(f"{k} {n}" for k, n in count.items()))
     body = (f'<p class="warn">{escape(warn)}</p>' if warn else "") + f'<p class="dim">{escape(" | ".join(x for x in info if x))}</p>' + (
-        f"<table><tr><th>task<th>title<th>stage<th>last event<th>last commit<th>tokens</tr>\n{rows}</table>" if rows else "")
+        f"<table><tr><th>task<th>title<th>stage<th>last event<th>last commit<th>time<th>tokens</tr>\n{rows}</table>" if rows else "")
     if len(done) < len(st) or qs:
         return True, f"<section><h2>{head}</h2>{body}</section>\n"
     return False, f'<details id="m-{escape(mod)}"><summary>{head}</summary>{body}</details>\n'

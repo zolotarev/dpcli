@@ -1,0 +1,4 @@
+- `land <ID>`: the steps after acceptance in one call — `accepted` (by an accept review, or `--by-report`), merge into the module branch, the checks there, `merged`. Stops at the first failure (no acceptance, commits after it, a conflict, a FAIL after the merge); run again, it goes on from there.
+- `report <ID> --check`: the executor's finish in one call — `task sync`, `accept --dry`, the report; a conflict or a FAIL files nothing. `report` fills in missing `checks` (only a PASS on the committed code) and `commits` itself.
+- `accept`: results taken ready no longer count as running time — an instant `accept --here` used to go to the background.
+- `stats` and the status page: time of each plan — `work` (sum over tasks), `elapsed` (parallel tasks count once, pauses do not count) and how parallel it was; `stats <module>` and the page also show each task's time.

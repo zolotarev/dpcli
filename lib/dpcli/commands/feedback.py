@@ -193,6 +193,11 @@ def cmd_stats(a):
               + (f"median {statistics.median(lead):.1f}h max {max(lead):.1f}h" if lead else "-")
               + f" | rework {rework} | frictions {nfr}")
         print(stages(evs), end="")
+        times, total = task_times(home, tasks)
+        if total:
+            print(f"  {total}")
+        for t, (m, live) in sorted(times.items(), key=lambda kv: -(kv[1][0] or 0)) if a.module else ():
+            print(f"  {t:<8} {span(m, live):<7} {short((task_cards(home).get(t) or {}).get('title') or '', 80)}")
         u = usage.get(mod) if a.tokens else None
         if u:
             roles = " · ".join(f"{r} {_m(u[r][0])} ({u[r][1]})" for r in ("executors", "reviewers", "coordinators") if r in u)
@@ -222,6 +227,33 @@ def stages(evs):
     reused, ran = sum(e.get("reused", 0) for e in evs), sum(len(e.get("durs") or {}) for e in evs)
     out = " | ".join(([f"stages, min (median): {out}"] if out else []) + ([f"checks reused {reused}/{reused + ran}"] if reused + ran else []))
     return f"  {out}\n" if out else ""
+
+
+def span(m, live=False):
+    """90, True -> "1.5h+" (still going); None (no start in the journal) -> "-"."""
+    return "-" if m is None else (f"{m:.0f}m" if m < 59.5 else f"{m / 60:.1f}h") + "+" * live
+
+
+def task_times(home, only=None):
+    """({ID: (minutes from `started` to the first `merged` or `cancelled`, still going)}, the plan's line): work — their sum,
+    elapsed — the time when at least one task was going (parallel ones count once, pauses do not count)."""
+    iv = {}
+    for e in read_jsonl(home / "events.jsonl"):
+        t, k = e.get("task"), e.get("ev")
+        if not t or only is not None and t not in only:
+            continue
+        if k == "started":
+            iv.setdefault(t, [e["t"], None])
+        elif k in ("merged", "cancelled") and not iv.setdefault(t, [None, None])[1]:
+            iv[t][1] = e["t"]
+    out = {t: (_hours(a, b or now()) * 60 if a else None, not b) for t, (a, b) in iv.items()}
+    elapsed, end = 0, ""
+    for a, b in sorted((a, b or now()) for a, b in iv.values() if a):
+        elapsed += max(0, _hours(max(a, end), b) * 60)
+        end = max(end, b)
+    work, missing = sum(m or 0 for m, _ in out.values()), sum(m is None for m, _ in out.values())
+    return out, " · ".join(([f"time: work {span(work)} · elapsed {span(elapsed)} · ×{work / elapsed:.1f} parallel"] if elapsed else [])
+                           + ([f"no start logged: {missing}"] if missing else []))
 
 
 def claude_logs(root):  # every non-alphanumeric character of the path becomes "-" (as dp-retro cost.py)

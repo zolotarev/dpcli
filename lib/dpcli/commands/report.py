@@ -1,4 +1,5 @@
 """report (executor report) and review (reviewer verdict)."""
+import argparse
 import difflib
 import json
 import sys
@@ -66,7 +67,7 @@ def validate_report(r, card):
     names = {c.get("name") for c in r.get("checks", []) or [] if isinstance(c, dict)}
     miss = [c["name"] for c in (card or {}).get("accept", []) if c.get("name") not in names]
     if miss and r.get("status") == "done":
-        errs.append("missing check results: " + ", ".join(miss))
+        errs.append(f"missing check results: {', '.join(miss)} (no PASS on the committed code; report <ID> --check runs them)")
     if "extra" in r and not isinstance(r["extra"], dict):
         errs.append("extra must be an object")
     want = [k for k in (card or {}).get("report_extra", []) or [] if isinstance(k, str)]
@@ -92,6 +93,32 @@ def match_extra_key(k, keys):
     pre = [x for x in keys if isinstance(x, str) and len(x) >= 3 and len(kl) >= 3
            and (kl.startswith(x.lower()) or x.lower().startswith(kl))]
     return pre[0] if len(pre) == 1 else None
+
+
+def fill_report(r, card, mod):
+    """What dpcli knows itself: the checks that passed on the committed code, the commits of the task branch."""
+    from .accept import check_key, clean_tree, reusable
+    cp = Path(card.get("copy") or "").expanduser()
+    cwd = cp if card.get("copy") and cp.is_dir() else gitx.toplevel()
+    log = Path(config.get("checks.log_dir", "build/dpcli")) / card["id"] / "results.json"
+    ready = reusable(clean_tree(cwd, mod), [config.repo_path(log), config.repo_path(log, root=cwd)])
+    checks = r.get("checks") or []
+    if isinstance(checks, list):
+        have = {c.get("name") for c in checks if isinstance(c, dict)}
+        r["checks"] = checks + [{"name": c["name"], "value": ready[c["name"]].get("val"), "pass": True} for c in card.get("accept") or []
+                                if c["name"] not in have and (ready.get(c["name"]) or {}).get("key") == check_key(c)]
+    if not r.get("commits") and gitx.git("branch", "--show-current", cwd=cwd) == card.get("branch"):
+        r["commits"] = gitx.git("log", "--first-parent", "--no-merges", "--reverse", "--format=%h %s", f"{card['base']}..HEAD", cwd=cwd).splitlines()
+
+
+def finish_checks(a, card):
+    """report --check: merge the fresh module branch, run the card's checks; a failure files no report."""
+    from .accept import accept_within
+    from .task import cmd_task_sync
+    if gitx.copy_of(card.get("branch") or ""):
+        cmd_task_sync(argparse.Namespace(id=a.id, message=None, trailer=None))
+    if not accept_within(a.id, "--dry", *(["--fg"] if a.fg else [])):
+        raise DpError(f"{a.id}: report not filed: fix and run again, or status partial|blocked and {CLI} report {a.id}")
 
 
 def cmd_report(a):
@@ -157,6 +184,12 @@ def cmd_report(a):
         raise DpError(f"this report is for {r['id']}, not {a.id} — a file shared with another agent? use {rel(report_file(a.id))}")
     if from_file and isinstance(r, dict) and not r.get("id"):
         print(f"dpcli: warning: the report has no \"id\" — make sure it is {a.id}'s", file=sys.stderr)
+    if a.check:
+        if not from_file:
+            raise DpError(f"--check reads a file: {rel(report_file(a.id))}")
+        finish_checks(a, card)
+    if isinstance(r, dict):
+        fill_report(r, card, mod)
     errs = validate_report(r, card)
     if errs:
         raise DpError(f"{a.id}: report rejected: " + "; ".join(errs))
@@ -326,6 +359,8 @@ def register(sp):
     q.add_argument("id", nargs="?"); q.add_argument("file", nargs="?")
     q.add_argument("--show", action="store_true"); q.add_argument("--template", action="store_true")
     q.add_argument("--full", action="store_true"); q.add_argument("--by")
+    q.add_argument("--check", action="store_true", help="first task sync and accept --dry; a FAIL files nothing")
+    q.add_argument("--fg", action="store_true", help="with --check: stay in the foreground even if the checks are known to be long")
     q.set_defaults(func=cmd_report)
 
     q = sp.add_parser("review", help="reviewer verdict: review ID|MODULE --verdict accept|rework --from r.json | --note … | --show | --template")

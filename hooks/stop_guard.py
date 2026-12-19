@@ -30,7 +30,7 @@ def missing(data):
     if int(gitx.git("rev-list", "--count", f"{base}..{card['branch']}") or 0):
         return ""
     return (f"dpcli: {tid} has no report and no commits on {card['branch']} — finish the task, commit, then "
-            f"{CLI} report {tid}; or, if stuck: {CLI} event {tid} blocked --note '<reason>'")
+            f"{CLI} report {tid} --check; or, if stuck: {CLI} event {tid} blocked --note '<reason>'")
 
 
 def main():

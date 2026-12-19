@@ -94,7 +94,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 **Summary.** `status --md [module]` — what `/dp-status` shows as is: progress bars, questions to you, unfinished tasks per active module (idle, tokens, `⚠ over limit`), finished modules in one line, and **Next** — one step with its reason, computed by dpcli (a question → a quiet task → a task over a limit → nothing for you). Unreadable logs are said (`Tokens: unknown (…)`), not hidden. The status page shows the same.
 
-**Status page.** `.dpcli/dpcli status --serve [PORT]` shows the whole project at `http://localhost:8377/`: questions to you, modules with their tasks by stage, stuck ones (no events for 40 min, counted in the browser; unlike `status`, commits are not looked at), stage times, tokens (Claude Code's logs). It listens on localhost only and changes nothing; VS Code forwards the port from a remote machine. An open page refreshes every 12 s and is built on each request, so journal commands do not pay for it. In the background: `.dpcli/dpcli job start status-page 604800 .dpcli/dpcli status --serve`, stop — `job stop status-page`. `status --html > FILE` — the same page once. Token totals per log are kept in `~/.cache/dpcli/<project>/usage.json`.
+**Status page.** `.dpcli/dpcli status --serve [PORT]` shows the whole project at `http://localhost:8377/`: questions to you, modules with their tasks by stage and the time of each task and plan (as in `stats`), stuck ones (no events for 40 min, counted in the browser; unlike `status`, commits are not looked at), stage times, tokens (Claude Code's logs). It listens on localhost only and changes nothing; VS Code forwards the port from a remote machine. An open page refreshes every 12 s and is built on each request, so journal commands do not pay for it. In the background: `.dpcli/dpcli job start status-page 604800 .dpcli/dpcli status --serve`, stop — `job stop status-page`. `status --html > FILE` — the same page once. Token totals per log are kept in `~/.cache/dpcli/<project>/usage.json`.
 
 ## Project layer
 
@@ -119,7 +119,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 | `feedback show F-n\|TOPIC` | unique texts ×count with task IDs |
 | `feedback new "title" --match REGEX --scope project\|dpcli [--why]` | create a cluster F-n (ledger `.dpcli-local/feedback.jsonl`) |
 | `feedback fix F-n --where … [--pr URL]` · `wontfix F-n --why …` · `reopen F-n` | close / reject / reopen |
-| `stats [module] [--since D] [--tokens]` | tasks, created→accepted, rework rounds, frictions; median minutes per stage (work, wait for the check, review, merge) and the share of checks taken ready; check durations (median/max s); `--tokens`: context tokens of executors, reviewers and coordinators and per task, from Claude Code's subagent logs |
+| `stats [module] [--since D] [--tokens]` | tasks, created→accepted, rework rounds, frictions; median minutes per stage (work, wait for the check, review, merge) and the share of checks taken ready; time of the plan: `work` — the sum over its tasks (`started` → first `merged` or `cancelled`, review and rework included), `elapsed` — hours when at least one task was going (parallel ones count once, pauses do not count); with a module — each task's time too (`+` — still going, `-` — no start logged); check durations (median/max s); `--tokens`: context tokens of executors, reviewers and coordinators and per task, from Claude Code's subagent logs |
 | `contribute F-n [--title T] [--new]` | dpcli-scope fix from `.dpcli` branch `improve/*` → PR to the hub (origin or fork), or +1 on a similar open one (with a fix for a similar issue — a PR with `Fixes #N`); no commits → issue, which the hub's CI implements as a PR or closes as not planned if its author is trusted (owner, member, collaborator), else it waits for a human; no `gh` → `build/dpcli/contribute-F-n/` with issue text and patches. After the PR `.dpcli` goes back to `main` (updates keep coming); again with commits on the PR's branch → pushed to the same PR |
 
 ## Updating automatically
@@ -138,7 +138,7 @@ It also checks the PRs and issues this project sent with `contribute`: merged �
 
 ## Long checks
 
-`accept` remembers how long each check took (`<log_dir>/<ID>/results.json`). When the same checks took longer than `checks.bg_after` seconds last time (default 100; 0 — never), `accept` runs itself as a background job and prints the wait command (`job wait dp-accept-<ID> <timeout>`); `--fg` stays in the foreground. Processes a check leaves in the background are killed when it ends (2 s to finish their output). A check's own timeout: `task new|set … --check-timeout NAME SEC` (default 900). `lock cpu|gpu` runs the command in the foreground with its output (`--tmux` for a window). Job names are per copy (`<copy>~<name>`), so two copies starting `acc` do not collide; `job wait <name>` from the same copy finds its job.
+`accept` remembers how long each check took (`<log_dir>/<ID>/results.json`). When the checks to run (results taken ready do not count) took longer than `checks.bg_after` seconds last time (default 100; 0 — never), `accept` runs itself as a background job and prints the wait command (`job wait dp-accept-<ID> <timeout>`); `--fg` stays in the foreground. Processes a check leaves in the background are killed when it ends (2 s to finish their output). A check's own timeout: `task new|set … --check-timeout NAME SEC` (default 900). `lock cpu|gpu` runs the command in the foreground with its output (`--tmux` for a window). Job names are per copy (`<copy>~<name>`), so two copies starting `acc` do not collide; `job wait <name>` from the same copy finds its job.
 
 ## Config
 
@@ -210,16 +210,15 @@ User decisions reach the coordinator via `decide` → `inbox`, not by retelling.
    .dpcli/dpcli event PY-1 started --note "dp-engineer"
    ```
    `task new` itself creates the task's working copy and branch (`<task_copy>` on `<task_branch>` from the module branch, with git-crypt and preparation — see "Working copies"; reuses them if present; `--no-copy` — do not create). Then the coordinator starts the **executor** with the message being the output of `.dpcli/dpcli task brief PY-1` as is (one task, its own copy).
-4. The executor reads the plan by sections, works in its copy, commits, merges the fresh module branch (`task sync PY-1`), does a trial run `accept PY-1 --dry` and submits a report:
+4. The executor reads the plan by sections, works in its copy, commits, writes `build/dpcli/PY-1/report.json` (`status`, `summary`, `uncertain`, `dp_feedback`) and finishes in one call:
    ```
    .dpcli/dpcli plan payments PY-1
-   .dpcli/dpcli report --template PY-1 > r.json   # fill in
-   .dpcli/dpcli report PY-1 < r.json
+   .dpcli/dpcli report PY-1 --check   # task sync → accept --dry → report; a conflict or a FAIL files nothing
    ```
    The executor commits its own files on the task branch (`git commit -- <paths>`); other merges belong to the coordinator and the main session (rules — `.claude/dpcli-workflow.md`).
 5. The coordinator accepts: `.dpcli/dpcli accept PY-1 -j 4`. FAIL — back for rework; PASS for a type with `dpcli_review: true` — state `checked` (awaits review, `--no-review` — accepted right away), without review — `accepted`.
-6. Review (a fresh `dp-reviewer`): `.dpcli/dpcli review PY-1 --verdict rework --from - < review.json`; the coordinator looks at `review PY-1 --show` and decides: `event PY-1 accepted --note "per review"` or rework.
-7. Merge: task branch → module branch (in the module copy), `.dpcli/dpcli event PY-1 merged --commit <hash>`; fresh changes from the module base — `.dpcli/dpcli sync payments`; a finished module into its base (feature branch) — delivery: `.dpcli/dpcli deliver payments` (squash, journal → `decisions.md` and `summary.md`). Feature branch into `main_branch` — the user's decision (usually an MR); with `protect_main: true`, `deliver`/`merge` into it only with an explicit `--into` and only for a module created from it.
+6. Review (a fresh `dp-reviewer`): `.dpcli/dpcli review PY-1 --verdict rework --from - < review.json`; the coordinator looks at `review PY-1 --show` and decides: `land` or rework.
+7. Merge: `.dpcli/dpcli land PY-1` (task branch → module branch, the checks there, event `merged`); fresh changes from the module base — `.dpcli/dpcli sync payments`; a finished module into its base (feature branch) — delivery: `.dpcli/dpcli deliver payments` (squash, journal → `decisions.md` and `summary.md`). Feature branch into `main_branch` — the user's decision (usually an MR); with `protect_main: true`, `deliver`/`merge` into it only with an explicit `--into` and only for a module created from it.
 8. Cleanup: `.dpcli/dpcli gc` (list), `.dpcli/dpcli gc --remove`.
 
 Observation: `.dpcli/dpcli status`, `digest --since today`, `log payments`, `questions`.
@@ -235,6 +234,7 @@ Help for any subcommand — `.dpcli/dpcli <command> -h`. Event author — `--by`
 .dpcli/dpcli module init <module> [--plan P] [--contracts C] [--branch B] [--copy C] [--code PY] [--area A] [--legacy PATH]   # journal only (--area — set/change)
 .dpcli/dpcli sync <module|branch> [-m M] [--trailer T]          # merge the module base (feature branch) into the module branch (in its copy)
 .dpcli/dpcli merge <branch|module> [--into BRANCH] [--push] [--no-index] [-m M] [--trailer T]   # --no-ff in the target's copy; default target: task → module branch, module → its base; warns about a task not accepted or changed after its review/accept
+.dpcli/dpcli land <ID> [--by-report] [--fg]                      # accepted task: merge → accept --here → event merged
 .dpcli/dpcli deliver <module> [--into BRANCH] [-m M] [--force] [--no-review] [--dry]   # delivery: squash the module branch, journal → md
 .dpcli/dpcli deliver <module> --in-place [--dry]                      # journal already in the current branch: collapse to md
 .dpcli/dpcli deliver <module> --rerender [--from REF] [--area A] [--dry]   # delivered module: md regenerated from the journal at REF, no commit
@@ -256,6 +256,8 @@ Help for any subcommand — `.dpcli/dpcli <command> -h`. Event author — `--by`
 Hard links share files with the main copy: `npm install` in a copy may affect them; if you change dependencies — `rm -rf node_modules && npm ci` in the copy. `copy setup [PATH]` repeats preparation on an existing copy (adds what is missing, does not overwrite your own files).
 
 `sync`, `merge`, `task sync`: an uncommitted module journal in the target copy is committed automatically before the merge; any other "dirt" — refusal. On conflict the merge is aborted and a list of files is printed.
+
+`land` takes a task that is `accepted`, has an `accept` review, or — with `--by-report` — passed all its checks and awaits review (not after a `rework` verdict); commits after that are refused. It stops at the first failure: a conflict leaves the module branch as it was, a FAIL after the merge records no `merged`. Run again, it goes on from there. Long checks take the whole command to the background (`job wait dp-accept-<ID>`).
 
 `gc` skips modules with open tasks and live `<module>/*` branches, dirty copies (changes in tracked files), copies with untracked work files, and copies referenced by symlinks; `--remove` does `git worktree remove` and `git branch -d`. Git-ignored files and generated ones (`gc.ignore_dirs` — any directory with that name at any depth, `gc.ignore_globs`) do not block removal: `--force` for `worktree remove` is added only when the untracked content consists entirely of this set. Paths with spaces and non-ASCII characters are read from git unquoted (`-z`, `core.quotepath=off`).
 
@@ -313,7 +315,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 
 ```
 .dpcli/dpcli accept <ID> [--only NAME] [--all] [--baseline] [--here|--cwd DIR] [-j 4] [--commit h] [--dry] [--no-accept] [--no-review] [--full] [--bg [--timeout SEC]] [--no-tmux] [--tmux-session S]
-.dpcli/dpcli report <ID> [file|-]  |  report <ID> --show [--full]  |  report --template [ID]
+.dpcli/dpcli report <ID> [file|-]  |  report <ID> --check [--fg]  |  report <ID> --show [--full]  |  report --template [ID]
 .dpcli/dpcli review <ID> --verdict accept|rework --from r.json|-  |  review <ID> --note "summary"  |  review <ID> --show [--full]  |  review <ID> --resolve <n> "<task ID | commit | why not>"  |  review --template  |  review <module> --verdict …
 ```
 
@@ -331,7 +333,7 @@ Checks on the code before the task run in a temporary copy of the base, set up l
 
 The `complexity` row: cognitive complexity (close to Sonar's: branches, loops, `catch`, ternaries, runs of `&&`/`||`, more when nested) of the functions the task added or made more complex, in JavaScript, TypeScript, Python, Go, Rust and Java. Over `checks.complexity` (default 25; 0 — off) is FAIL; old complex code that did not get worse, moved or not, passes. A comment `complexity: <why>` right above the function turns FAIL into `WARN`, with the reason in the output and the event note. Nested functions are scored separately. Parsed by `ast-grep` (`install.sh --tools`); without it — `SKIP`. Files marked `@generated` or `do not edit` in the first 500 bytes are ignored.
 
-Report (`report --template`): `status` (done|partial|blocked|failed), `summary`, `commits[]`, `checks[{name, value, pass}]`, `not_done[]`, `questions[]`, `images[]`, `how_to_check`, `uncertain`, `dp_feedback`, plus the card's `report_extra` keys. An invalid report is not saved; the error says what is wrong.
+Report (`report --template`): `status` (done|partial|blocked|failed), `summary`, `commits[]`, `checks[{name, value, pass}]`, `not_done[]`, `questions[]`, `images[]`, `how_to_check`, `uncertain`, `dp_feedback`, plus the card's `report_extra` keys. Missing `checks` and `commits` are filled in by dpcli: results that passed on the committed code, commits of the task branch. An invalid report is not saved; the error says what is wrong.
 
 Review (`review --template`): `verdict` accept|rework, `summary`, `issues[]` (≤ 7) `{file, line, severity: blocker|major|minor, what, fix}`, `rerun[{name, value, pass}]`. A blocker with accept is an error.
 

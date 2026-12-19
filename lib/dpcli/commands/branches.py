@@ -1,13 +1,14 @@
 """module new, sync, merge, gc: branches and copies."""
+import argparse
 import fnmatch
 import functools
 import subprocess
 from pathlib import Path
 
 from .. import config, copies, gitx
-from ..journal import (FINAL, add_event, all_modules, by_default, check_area, check_code, ensure_module, guard_main,
+from ..journal import (FINAL, add_event, all_modules, by_default, check_area, check_code, ensure_module, find_task, guard_main,
                        is_work_branch, module_base, module_meta, task_cards, task_states)
-from ..util import DpError, lang_commit, pretty, read_json, read_jsonl, subgroup
+from ..util import CLI, DpError, lang_commit, pretty, read_json, read_jsonl, subgroup
 
 
 def resolve_branch(x):
@@ -95,14 +96,60 @@ def acceptance_warning(br, into):
             state = task_states(home).get(tid, {}).get("status", "created")
             if state not in ("accepted", "merged"):
                 return f"\nwarning: {tid}: not accepted ({state})"
-            rev = read_json(home / "tasks" / f"{tid}.review.json") or {}
-            head, what = rev.get("verdict") == "accept" and rev.get("head"), "review"
-            if not head:  # old journals have no head: nothing to compare
-                heads = [e["head"] for e in read_jsonl(home / "events.jsonl") if e.get("task") == tid and e.get("head")]
-                head, what = heads[-1] if heads else None, "acceptance"
-            n = head and gitx.git("rev-list", "--count", "--no-merges", br, "--not", head, into)
-            return f"\nwarning: {tid}: {n} commit(s) after {what}" if n and n != "0" else ""
+            late = late_commits(home, tid, br, into)
+            return f"\nwarning: {tid}: {late}" if late else ""
     return ""
+
+
+def late_commits(home, tid, br, into):
+    """"2 commit(s) after review|acceptance", or ""."""
+    rev = read_json(home / "tasks" / f"{tid}.review.json") or {}
+    head, what = rev.get("verdict") == "accept" and rev.get("head"), "review"
+    if not head:  # old journals have no head: nothing to compare
+        heads = [e["head"] for e in read_jsonl(home / "events.jsonl") if e.get("task") == tid and e.get("head")]
+        head, what = heads[-1] if heads else None, "acceptance"
+    n = head and gitx.git("rev-list", "--count", "--no-merges", br, "--not", head, into)
+    return f"{n} commit(s) after {what}" if n and n != "0" else ""
+
+
+def land_basis(a, home):
+    """What lets the task in: "" (accepted already), "by review", "by report"; nothing — a refusal with the next command."""
+    s = task_states(home).get(a.id, {})
+    state, rev = s.get("status", "created"), (read_json(home / "tasks" / f"{a.id}.review.json") or {}).get("verdict")
+    if "merged" in s.get("seen", ()):
+        raise DpError(f"{a.id}: already merged")
+    if state == "accepted":
+        return ""
+    if state == "reviewed" and rev == "accept":
+        return "by review"
+    checks = [e for e in read_jsonl(home / "events.jsonl") if e.get("task") == a.id and e.get("ev") == "checked"]
+    if state == "checked" and checks[-1].get("head"):  # head: every check passed
+        if a.by_report and rev != "rework":
+            return "by report"
+        raise DpError(f"{a.id}: awaits review: {CLI} task brief {a.id} --review"
+                      + (" (the last verdict is rework)" if rev == "rework" else f", or {CLI} land {a.id} --by-report"))
+    raise DpError(f"{a.id}: not accepted ({state}): {CLI} accept {a.id}")
+
+
+def cmd_land(a):
+    """The known steps after acceptance in one call; stops at the first that fails, run again it goes on from there."""
+    from .accept import accept_within
+    from .journal_cmds import cmd_event
+    _, home = find_task(a.id)
+    br = resolve_branch((read_json(home / "tasks" / f"{a.id}.json") or {}).get("branch") or a.id)
+    into, basis = base_of(br), land_basis(a, home)
+    path = gitx.copy_of(into)
+    if not path:
+        raise DpError(f"branch {into} is open in no copy")
+    if late := late_commits(home, a.id, br, into):
+        raise DpError(f"{a.id}: {late}: {CLI} accept {a.id} and review again")
+    if basis:
+        add_event(home, a.id, "accepted", by_default(a), note=basis)
+    cmd_merge(argparse.Namespace(branch=br, into=None, message=None, trailer=None, push=False, no_index=True))
+    h = gitx.git("rev-parse", "--short", "HEAD", cwd=path)
+    if not accept_within(a.id, "--here", "--cwd", str(path), "--commit", h, *(["--fg"] if a.fg else [])):
+        raise DpError(f"{a.id} is merged into {into}, but its checks fail there: fix, then {CLI} land {a.id}")
+    cmd_event(argparse.Namespace(target=a.id, kind="merged", by=a.by, note=None, commit=[h]))
 
 
 def cmd_merge(a):
@@ -354,6 +401,12 @@ def register(sp):
     q.add_argument("--message", "-m", help="merge message instead of the default")
     q.add_argument("--trailer", action="append", help="extra line at the end of the message (repeatable)")
     q.set_defaults(func=cmd_merge)
+
+    q = sp.add_parser("land", help="an accepted task: merge into the module branch, its checks there, event merged; stops at the first failure")
+    q.add_argument("id"); q.add_argument("--by")
+    q.add_argument("--by-report", dest="by_report", action="store_true", help="checks passed and the report is enough: no reviewer")
+    q.add_argument("--fg", action="store_true", help="stay in the foreground even if the checks are known to be long")
+    q.set_defaults(func=cmd_land)
 
     q = sp.add_parser("gc", help="copies and branches merged into main or archived by deliver (list; --remove: delete)")
     q.add_argument("branches", nargs="*", metavar="BRANCH|MODULE", help="only these (module -> module branch)")
