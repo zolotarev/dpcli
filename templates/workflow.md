@@ -1,6 +1,6 @@
 # Working with agents — {{project}}
 
-Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> -h`, `.dpcli/README.md`). Exchange IDs and commands, never retell the journal.
+Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> -h`, `.dpcli/README.md`). Exchange IDs and commands, don't retell the journal.
 
 **Language.** Everything written for people — replies to the user, reports, journal entries, plans, docs — in {{language_text}}. Commit messages in {{language_commits}}.
 
@@ -9,7 +9,7 @@ Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> 
 - **Main session** — plans, questions to the user as one list; a module: `{{cli}} module new <m> --area <subproject>` + one `dp-coordinator` (area — from the `areas` config key; if the developer did not name it, ask, don't guess); a module of ≤ 5 tasks — no coordinator, the main session briefs executors itself. User decisions — `{{cli}} decide <m> "…" --by user --why "…" --plan`, gate answers — `{{cli}} answer <Qn> "…"`, plan edits — `{{cli}} plan edit … --commit`. Branches: `{{cli}} sync <m>` (fresh module base into the module branch), delivery — `{{cli}} deliver <m>` (only after the user approves), other branches — `{{cli}} merge <branch> --into <target>`, `{{cli}} gc`. Push and releases — only on the user's command.
 - **Module coordinator** (`dp-coordinator`) — contracts, task cards, launching executors, acceptance, gates. Does not write or review code.
 - **Executor** (`dpcli_role: executor`) — one task in its own copy and branch, within the card's bounds.
-- **Reviewer** (`dp-reviewer`) — fresh, empty context, one task; only reads and re-runs checks.
+- **Reviewer** (`dp-reviewer`) — fresh context, one task; only reads and re-runs checks.
 
 ## Lifecycle
 1. Plan `{{plan_dir}}/<m>.md`: goal, user decisions, tasks with scope and acceptance, waves, stop conditions.
@@ -31,10 +31,10 @@ Only these formats:
 | coordinator → main | after every step (launch, acceptance, rework, merge, gate) one message: the last line of `event`/`accept`/`decide --ask` as is, + `; plan: <n> more` if plan tasks have no cards yet; `<m>: wave <n> done` (long context: main starts a fresh coordinator) or `<m> done` |
 | main → user | progress — that line, nothing more; else free form, from `{{cli}} status` / `{{cli}} digest` |
 
-- Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`). Missing info — ask in one line.
+- Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`).
 
 ## Task card — boundaries
-The coordinator writes it so the executor has nothing to search for:
+The coordinator writes it so the executor searches for nothing:
 - `goal` — 1–2 sentences, what must come out;
 - `scope` — files/dirs that change; `dont_touch` — where there is temptation or risk; paths or globs only, exceptions as `!path`;
 - `accept` checks: `--test <filter>` or `--check <name> "<cmd>" "<expect>"` — executable, with thresholds;
@@ -62,7 +62,7 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 ## General rules
 - Refer to decisions by `Q<n>` or date `YYYY-MM-DD`, not by time: after delivery the timestamped journal is not in the branch.
 - Deterministic work — `{{cli}}` commands (`search`, `plan`, `docs`, `log`, `status`, `task`, `sync/merge`); no own grep/scripts over the journal, plans, docs. A command is missing — work around once and log feedback.
-- Correct and finished — the whole feature, UI consistent with the product; parameters justified (domain, measurements, sources), numbers from measurements, results from reports; assumptions and limits go into the report.
+- Correct and finished — the whole feature, UI consistent with the product; parameters justified (domain, measurements, sources), numbers from measurements; assumptions and limits go into the report.
 - Tools: independent calls — in one turn; files — Read (offset/limit), Edit, Write; not `sed -n`/`sed -i`/`cat >`/`python3 -` replacements. Bash runs programs: search — `rg`, files — `fd`, JSON — `jq`, code structure — `ast-grep`; a long code file — `ast-grep outline --view expanded <file>`, then Read the part; Python beyond one line — a script file (`uv run` / `python3 file.py`).
 - Tests — non-interactive, run in parallel. A lock only for a GPU or heavy CPU job the project has (`{{cli}} lock gpu|cpu <name> -- <cmd>`), never around a test suite or card check.
 - Long runs (> 1–2 min) — `run_in_background` or `{{cli}} job start <name> <timeout> <cmd>` → `{{cli}} job wait <name>`. No `pgrep -f`/`pkill -f`; other processes — only by PID after `readlink /proc/PID/cwd`.
@@ -92,11 +92,9 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 - Executor notices (`<ID> reported`) reaching the main session go to the running coordinator via `SendMessage`, not a new one.
 
 ## Sessions and context
-- One session — one phase or module. After a merge, module acceptance or topic change — `/clear` or a new session; state is in the journal (`{{cli}} status`, `inbox`).
-- With a long context the main session does not touch code: executor or fresh session.
+- One session — one phase or module. After a merge, module acceptance or topic change — `/clear` or a new session; state is in the journal (`{{cli}} status`, `inbox`). With a long context the main session does not touch code: executor or fresh session.
 
 ## Self-improvement
-The process (agents, templates, rules, permissions, dpcli) improves as you work.
 - **Collect — everyone, one line.** Friction = an extra rework round, waiting for a permission, working around a dpcli command, a rule that hinders or contradicts, wasted tokens/time, a repeated mistake. Executor — the report's `dp_feedback`; reviewer — the review's `harness`; coordinator and main session — `{{cli}} event <m> note --note "harness: <what hurt> → <what to change>"`.
 - **Review — main session, skill `dp-retro`:** on `<m> done`, per phase or on request: `{{cli}} feedback` (clusters, triage project|dpcli), `{{cli}} stats`, ≤ 3 changes applied, then told to the user.
 - **Where fixes go.** Project-specific — `.dpcli-local/` (survives updates). dpcli itself — edits in `.dpcli` leave only via `{{cli}} contribute F-n` (branch, commit, a PR to the dpcli hub or a +1 on a similar one; no fix = refusal, `--issue` reports on purpose).
