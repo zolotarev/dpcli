@@ -1,0 +1,1 @@
+- `report --check` and `land` going to the background say `NOT done yet` and to answer only after the job's result: an executor could answer `reported` before the report was filed.

@@ -96,6 +96,7 @@ class Land(Task):
         d["c"]["dur"] = 500
         res.write_text(json.dumps(d))
         out = self.ok("land", "AA-1")
+        self.assertIn("NOT done yet: land AA-1", out.splitlines()[-1])
         self.assertIn("job wait dp-accept-AA-1", out)
         self.assertNotIn("merged", self.kinds())
         self.ok("job", "wait", "dp-accept-AA-1", "60")
@@ -180,7 +181,10 @@ class ReportCheck(Task):
         self.write()
         res = self.tc / "build/dpcli/AA-1/results.json"
         res.write_text(json.dumps({"c": {"ok": True, "dur": 500}}))
-        self.assertIn("job wait dp-accept-AA-1", self.ok("report", "AA-1", "--check", cwd=self.tc))
+        last = self.ok("report", "AA-1", "--check", cwd=self.tc).splitlines()[-1]
+        self.assertIn("NOT done yet: report AA-1", last)  # the executor answered "reported" before the report was filed
+        self.assertIn("job wait dp-accept-AA-1", last)
+        self.assertNotIn("result in events", last)
         self.ok("job", "wait", "dp-accept-AA-1", "60", cwd=self.tc)
         self.assertEqual(self.kinds()[-1], "reported")
 
