@@ -1,7 +1,7 @@
 {
   "code_lines": 7252,
-  "prompt_tokens": 7766,
-  "prompt_max": 2902,
+  "prompt_tokens": 7685,
+  "prompt_max": 2881,
   "duplicate_windows": 0,
   "risky": {
     "rm -rf": 0,
