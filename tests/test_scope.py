@@ -59,6 +59,19 @@ class HonestScope(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("src/api/b.py", out)
 
+    def test_folder_glob_with_a_trailing_slash_covers_its_files(self):
+        tid, tc = self.task("--scope", "db/*_grid/", "--dont-touch", "lib/*/gen/")
+        self.write(tc, "db/2026_grid/sub/up.sql")
+        code, out, _ = self.p.run("accept", tid, cwd=tc)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("outside scope", out)
+        self.write(tc, "db/2026_grid.sql")  # a file next to the folder is not in it
+        self.assertIn("outside scope: db/2026_grid.sql", self.p.run("accept", tid, cwd=tc)[1])
+        self.write(tc, "lib/a/gen/x.py")
+        code, out, _ = self.p.run("accept", tid, cwd=tc)
+        self.assertEqual(code, 1, out)
+        self.assertIn("in dont_touch: lib/a/gen/x.py", out)
+
     def test_files_brought_by_a_merge_are_not_the_tasks(self):
         tid, tc = self.task("--scope", "src/")
         self.write(tc, "src/a.py")
