@@ -1,1 +1,0 @@
-- `lock`: a nested `lock` of the same resource runs its command at once; with one slot (or gpu) it waited for itself.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 103
+- dp-retro `cost.py`: weighted cost per agent type (cache reads ×0.1, writes ×1.25 or ×2, output ×5) — what coordination and review cost next to the code; raw context overstates long cached sessions.
+- `lock`: a nested `lock` of the same resource runs its command at once; with one slot (or gpu) it waited for itself.
+- `plan <module> --contracts C-1,C-3`: several IDs in one call (commas or spaces; a card's `@version` is ignored). The most frequent open friction: agents read the whole contracts file instead.
+
 ## 102
 - `report --check` and `land` going to the background say `NOT done yet` and to answer only after the job's result: an executor could answer `reported` before the report was filed.
 

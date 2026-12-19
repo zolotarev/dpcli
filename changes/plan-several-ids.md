@@ -1,1 +1,0 @@
-- `plan <module> --contracts C-1,C-3`: several IDs in one call (commas or spaces; a card's `@version` is ignored). The most frequent open friction: agents read the whole contracts file instead.
