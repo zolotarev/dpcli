@@ -410,7 +410,7 @@ def base_row(kind, name, log, r):
 
 
 def accept_bg(a, cwd, logdir):
-    """Background run (long checks) via job; the job re-runs accept itself and writes the event."""
+    """Background run (long checks) via job; the job re-runs the same command (accept, land, report --check) to its end."""
     skip = {"--bg", "--fg"}
     argv, it = [], iter(sys.argv[1:])
     for x in it:
@@ -427,7 +427,7 @@ def accept_bg(a, cwd, logdir):
     short_name = f"dp-accept-{a.id}"  # job names are per copy; `job wait` from this copy finds it by the short name
     name = qualify(short_name)
     try:
-        job_start(name, a.timeout, [*reexec.self_cmd(), *argv, "--fg", "--cwd", str(cwd)], tmux_opts(a))
+        job_start(name, a.timeout, [*reexec.self_cmd(), *argv, "--fg", *([] if a.resume else ["--cwd", str(cwd)])], tmux_opts(a))
     except DpError as e:
         die(str(e))
     print(f"wait: {CLI} job wait {short_name} {a.timeout}; result in events ({CLI} log {a.id}), logs in {rel(logdir)}")
@@ -515,6 +515,19 @@ def run_checks(checks, last, jobs, stop, cwd, logdir, tid):
 
 
 def cmd_accept(a):
+    sys.exit(0 if run_accept(a) else 1)
+
+
+def accept_within(tid, *args):
+    """accept as a step of land or report --check -> all PASS? Long checks: the whole command goes on in a job."""
+    from ..cli import build
+    a = build().parse_args(["accept", tid, *args])
+    a.resume = True
+    return run_accept(a)
+
+
+def run_accept(a):
+    """-> no FAIL."""
     mod, home = find_task(a.id)
     card = read_json(home / "tasks" / f"{a.id}.json")
     card["accept"] = all_checks(card)
@@ -536,17 +549,18 @@ def cmd_accept(a):
     logdir.mkdir(parents=True, exist_ok=True)
     if a.bg:
         return accept_bg(a, cwd, logdir)
-    last = last_durations(logdir, home, a.id)
-    est = expected_seconds(last, checks, a.jobs, a.baseline)
-    limit = int(config.get("checks.bg_after", 100) or 0)
-    if not a.fg and limit and est > limit:  # a foreground run this long hits the agent's tool timeout
-        print(f"{a.id}: last run took ~{est:.0f} s > {limit} s — running in the background ({CLI} accept … --fg to wait here)")
-        return accept_bg(a, cwd, logdir)
     stores = [logdir / "results.json", config.repo_path(config.get("checks.log_dir", "build/dpcli"), root=cwd) / a.id / "results.json"]
     clean = clean_tree(cwd, mod)  # before the checks: they may write files
     old = {} if a.fresh or not clean else reusable(clean, stores)
     reused = [c for c in checks if (old.get(c.get("name")) or {}).get("key") == check_key(c)]
     checks = [c for c in checks if c not in reused]
+    last = last_durations(logdir, home, a.id)
+    # a result taken ready costs nothing, except the run of `proves` on the base
+    est = expected_seconds(last, checks, a.jobs, a.baseline) + sum(last.get(c["name"]) or 0 for c in reused if c.get("proves") and not a.here)
+    limit = int(config.get("checks.bg_after", 100) or 0)
+    if not a.fg and limit and est > limit:  # a foreground run this long hits the agent's tool timeout
+        print(f"{a.id}: last run took ~{est:.0f} s > {limit} s — running in the background ({CLI} accept … --fg to wait here)")
+        return accept_bg(a, cwd, logdir)
     # --baseline tells old failures from new ones: an old one must not hide the rest
     res, not_run = run_checks(checks, last, a.jobs, not (a.all or a.baseline), cwd, logdir, a.id)
     defs = {c.get("name", f"check{i}"): c for i, c in enumerate(checks, 1)}
@@ -624,8 +638,9 @@ def cmd_accept(a):
                   reused=len(reused) or None)
         if allok and full_set and need_rev:
             print(f"{a.id}: PASS -> review: {agents.reviewer_name()} (job: {CLI} task brief {a.id} --review), verdict: {CLI} review {a.id}")
-        print(progress(mod, home))
-    sys.exit(0 if allok else 1)
+        if not a.resume:  # land prints it after `merged`
+            print(progress(mod, home))
+    return allok
 
 
 def register(sp):
@@ -647,4 +662,4 @@ def register(sp):
     q.add_argument("--bg", action="store_true", help=f"in the background via job (long checks); wait with {CLI} job wait dp-accept-<ID>")
     q.add_argument("--timeout", type=int, default=3600, metavar="SEC", help="with --bg: overall background timeout (3600)")
     tmux_args(q)
-    q.set_defaults(func=cmd_accept)
+    q.set_defaults(func=cmd_accept, resume=False)

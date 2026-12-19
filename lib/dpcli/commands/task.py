@@ -350,8 +350,8 @@ def cmd_task_brief(a):
              (f"Copy: {cp}  branch: {br} (from {base})" if where.startswith("copy") else f"Work: {where}"),
              f"Do: {CLI} task show {tid}  · plan: {CLI} plan {mod} {sect}",
              bound,
-             *([f"Finished: commit → {CLI} task sync {tid} (fresh {base}: check what will be merged)"] if where.startswith("copy") else []),
-             f"Done when: {CLI} accept {tid} --dry → PASS; report: {_report_path(tid)} → {CLI} report {tid}",
+             f"Finished: commit → write {_report_path(tid)}: id, status (done), summary, uncertain, dp_feedback",
+             f"Done when: {CLI} report {tid} --check files it ({f'merges {base}, ' if where.startswith('copy') else ''}runs the checks)",
              f"Reply: one line «{tid} reported» | «{tid} blocked: <reason ≤15 words>» | «{tid} contract: <what to change>»"]
     print("\n".join(L))
 
@@ -501,7 +501,7 @@ def cmd_task_show(a):
             L.append(f"{title}: " + "; ".join(items))
     checks = all_checks(card)
     if checks:
-        L.append(f"Acceptance ({CLI} accept {card['id']}; trial run before report: {CLI} accept {card['id']} --dry):")
+        L.append(f"Acceptance ({CLI} accept {card['id']}; `report --check` runs them):")
         L += [f"  - {fmt_check(c)}" for c in checks]
     if card.get("notes"):
         L.append(f"Notes: {card['notes']}")
@@ -518,7 +518,7 @@ def cmd_task_show(a):
     L.append(f"Long runs: `{CLI} job start <name> <timeout_s> <command…>`, wait with `{CLI} job wait <name> <timeout_s>` "
              "in the background (run_in_background), not `until grep` loops.")
     rx = ", ".join(f"«{k}»" for k in card.get("report_extra") or [])
-    L.append(f"Report: write {_report_path(card['id'])}, then {CLI} report {card['id']} (schema with the card's fields: {CLI} report --template {card['id']})"
+    L.append(f"Report: write {_report_path(card['id'])}, then {CLI} report {card['id']} --check (schema with the card's fields: {CLI} report --template {card['id']})"
              f"{'; required top-level report fields: ' + rx if rx else ''}; finish with dpcli feedback "
              "(field dp_feedback).")
     if full:

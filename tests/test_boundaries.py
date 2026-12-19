@@ -96,11 +96,11 @@ class BriefAndCopy(unittest.TestCase):
         self.assertTrue(L[1].startswith("Copy: ") and "branch: aa/AA-1 (from feature/aa)" in L[1])
         self.assertEqual(L[2], "Do: .dpcli/dpcli task show AA-1  · plan: .dpcli/dpcli plan aa §2")
         self.assertEqual(L[3], "Scope: only src/; don't touch docs/contracts/")
-        self.assertEqual(L[4], "Finished: commit → .dpcli/dpcli task sync AA-1 (fresh feature/aa: check what will be merged)")
-        self.assertTrue(L[5].startswith("Done when: .dpcli/dpcli accept AA-1 --dry → PASS"))
+        self.assertEqual(L[4], "Finished: commit → write build/dpcli/AA-1/report.json: id, status (done), summary, uncertain, dp_feedback")
+        self.assertEqual(L[5], "Done when: .dpcli/dpcli report AA-1 --check files it (merges feature/aa, runs the checks)")
         self.assertTrue(L[6].startswith("Reply: one line «AA-1 reported»"))
         for ln in L:
-            self.assertLessEqual(len(ln), 140, ln)  # формат строки «Done when» задан — ~138
+            self.assertLessEqual(len(ln), 140, ln)
         rv = self.p.ok("task", "brief", "AA-1", "--review")
         self.assertTrue(rv.startswith("Review AA-1: copy "))
         self.assertIn(".dpcli/dpcli review AA-1 --verdict accept|rework --from r.json", rv)
@@ -112,7 +112,7 @@ class BriefAndCopy(unittest.TestCase):
             args += ["--scope", f"src/very/long/path/module_{i}.py"]
         self.new("--goal", "g", "--check", "c", "true", "exit=0", "--no-copy", *args)
         brief = self.p.ok("task", "brief", "AA-1")
-        self.assertNotIn("task sync", brief)  # --no-copy: no task branch to sync
+        self.assertNotIn("merges", brief)  # --no-copy: no task branch to sync
         line = [ln for ln in brief.splitlines() if ln.startswith("Scope")][0]
         self.assertLessEqual(len(line), 125)
         self.assertIn("task show", line)
