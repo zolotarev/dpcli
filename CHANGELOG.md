@@ -1,5 +1,8 @@
 # Changelog
 
+## 108
+- Trimmed repetition from the workflow template and the coordinator prompt (fewer prompt tokens, same rules).
+
 ## 107
 - `accept`: the time a check waits for a `dpcli lock` slot does not count into its timeout. A check of seconds failed by timeout behind someone else's long run, and the rerun queued again.
 
