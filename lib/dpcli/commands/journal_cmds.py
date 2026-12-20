@@ -130,19 +130,19 @@ def unread(stamp_p, *journals):
 
 
 def inbox_task(a):
-    """inbox <ID>: card addenda and edits since last read (marker per reader and task)."""
+    """inbox <ID>: card addenda, edits and reviews since last read (marker per reader and task)."""
     mod, home = find_task(a.module)
     reader = a.by or os.environ.get("DPCLI_ROLE") or "executor"
     stamp_p = home / f".read_{reader}.{a.module}"
     (evs,), mark = unread(stamp_p, home / "events.jsonl")
     items = []
     for e in evs:
-        if e.get("task") != a.module or e.get("by") == reader:
-            continue
-        if e.get("addendum"):
-            items.append((e["t"], f"addendum ({e.get('by', '-')}): {e['note']}"))
-        elif e.get("ev") == "edited":
-            items.append((e["t"], f"card edited ({e.get('by', '-')}): {e.get('note', '')} — {CLI} task show {a.module} --diff"))
+        by, note = e.get("by", "-"), e.get("note", "")
+        what = (f"addendum ({by}): {note}" if e.get("addendum") else
+                f"card edited ({by}): {note} — {CLI} task show {a.module} --diff" if e.get("ev") == "edited" else
+                f"review {e.get('verdict')} ({by}): {note} — {CLI} review {a.module} --show" if e.get("ev") == "reviewed" else "")
+        if what and e.get("task") == a.module and by != reader:
+            items.append((e["t"], what))
     if not items:
         print(f"{a.module}: nothing new")
     for t, what in items[-a.max:]:

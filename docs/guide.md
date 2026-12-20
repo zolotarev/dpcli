@@ -309,7 +309,7 @@ Commands run via `bash -c` in the task's copy (if there is one; `--here` — in 
 .dpcli/dpcli log <module|ID> [-n N] [--full] [--no-decisions]
 ```
 
-`--plan` on `decide` appends a line to a plan section ("User decisions" by default). `inbox` shows what is new since this reader last read (decisions, answers, plan edits, notes); the reader is `--by`, else `$DPCLI_ROLE`, else `coordinator` (for an ID — `executor`). The read marker is `<plan_dir>/<module>/.read_<reader>` (in `.gitignore`).
+`--plan` on `decide` appends a line to a plan section ("User decisions" by default). `inbox` shows what is new since this reader last read (decisions, answers, plan edits, notes; for an ID — addenda, card edits, reviews); the reader is `--by`, else `$DPCLI_ROLE`, else `coordinator` (for an ID — `executor`). The read marker is `<plan_dir>/<module>/.read_<reader>` (in `.gitignore`).
 
 ### Acceptance, report, review
 

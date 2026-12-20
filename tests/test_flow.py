@@ -163,6 +163,17 @@ class Questions(unittest.TestCase):
         led = [json.loads(l)["id"] for l in (p.root / ".dpcli-local" / "feedback.jsonl").read_text().splitlines() if l.strip()]
         self.assertEqual(sorted(led), sorted(f"F-{i}" for i in range(1, 9)))
 
+    def test_task_inbox_shows_a_review(self):
+        p = Project()
+        self.addCleanup(p.cleanup)
+        p.ok("module", "init", "aa", "--code", "AA")
+        p.ok("task", "new", "aa", "--type", "dp-writer", "--title", "T", "--no-copy")
+        p.ok("review", "AA-1", "--verdict", "rework", "--note", "total is rounded twice", "--by", "reviewer")
+        out = p.ok("inbox", "AA-1")
+        self.assertIn("total is rounded twice", out)
+        self.assertIn("review AA-1 --show", out)
+        self.assertIn("nothing new", p.ok("inbox", "AA-1"))
+
     def test_inbox_misses_nothing_written_in_the_same_second(self):
         # the read marker was now() at one-second resolution and `t <= marker` was skipped: a note written in the
         # second of a read was never shown
