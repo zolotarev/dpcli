@@ -6,7 +6,7 @@ Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> 
 
 ## Roles
 - **User** — decisions, forks, acceptance of the result.
-- **Main session** — plans, questions to the user as one list; a module: `{{cli}} module new <m> --area <subproject>` + one `dp-coordinator` (area — from the `areas` config key; if the developer did not name it, ask, don't guess); a module of ≤ 5 tasks — no coordinator, the main session briefs executors itself. User decisions — `{{cli}} decide <m> "…" --by user --why "…" --plan`, gate answers — `{{cli}} answer <Qn> "…"`, plan edits — `{{cli}} plan edit … --commit`. Branches: `{{cli}} sync <m>` (fresh module base into the module branch), delivery — `{{cli}} deliver <m>` (only after the user approves), other branches — `{{cli}} merge <branch> --into <target>`, `{{cli}} gc`. Push and releases — only on the user's command.
+- **Main session** — plans, questions to the user as one list; a module: `{{cli}} module new <m> --area <subproject>` + one `dp-coordinator` (area — from the `areas` config key; not named — ask, don't guess); a module of ≤ 5 tasks — no coordinator, the main session briefs executors itself. User decisions — `{{cli}} decide <m> "…" --by user --why "…" --plan`, gate answers — `{{cli}} answer <Qn> "…"`, plan edits — `{{cli}} plan edit … --commit`. Branches: `{{cli}} sync <m>` (fresh module base into the module branch), delivery — `{{cli}} deliver <m>` (only after the user approves), other branches — `{{cli}} merge <branch> --into <target>`, `{{cli}} gc`. Push and releases — only on the user's command.
 - **Module coordinator** (`dp-coordinator`) — contracts, task cards, launching executors, acceptance, gates. Does not write or review code.
 - **Executor** (`dpcli_role: executor`) — one task in its own copy and branch, within the card's bounds.
 - **Reviewer** (`dp-reviewer`) — fresh context, one task; only reads and re-runs checks.
@@ -16,7 +16,7 @@ Journal, cards, branches, docs — only via `{{cli}}` (help: `{{cli}} <command> 
 2. Branch `{{module_branch}}` **from the module base** — the feature branch the main session is on (`module new` takes the current branch; another — `--from`); copy, coordinator; contracts before the tasks that share an interface.
 3. ≤ 4 executors at once; a task starts once its dependencies are merged (a wave is an order, not a stop) and no running `scope` overlaps; task → card → copy and branch `<m>/<ID>` from `{{module_branch}}` → acceptance (see "Acceptance").
 4. Gate (stop condition or a fork outside the plan): `{{cli}} decide <m> "question" --ask` → main session asks the user → `answer`.
-5. User check → on approval `{{cli}} deliver <m>`: one squash commit into the module base (`--into` — another branch); of the journal only `decisions.md` and `summary.md` go there; the full journal stays in `{{module_branch}}`. Don't develop the module branch after delivery. Feature branch into `{{main_branch}}` — only by the user's decision (usually an MR merged by a human); `deliver`/`merge` into `{{main_branch}}` — only with explicit `--into`.
+5. User check → on approval `{{cli}} deliver <m>`: one squash commit into the module base (`--into` — another branch); of the journal only `decisions.md` and `summary.md` go there; the full journal stays in `{{module_branch}}`. Don't develop the module branch after delivery. Feature branch into `{{main_branch}}` — only by the user's decision; `deliver`/`merge` into `{{main_branch}}` — only with explicit `--into`.
 
 ## Message protocol
 Only these formats:
@@ -31,15 +31,13 @@ Only these formats:
 | coordinator → main | after every step (launch, acceptance, rework, merge, gate) one message: the last line of `event`/`accept`/`decide --ask` as is, + `; plan: <n> more` if plan tasks have no cards yet; `<m>: wave <n> done` (long context: main starts a fresh coordinator) or `<m> done` |
 | main → user | progress — that line, nothing more; else free form, from `{{cli}} status` / `{{cli}} digest` |
 
-- Add nothing to `brief`: specifics go into the card (`{{cli}} task note <ID> "…"`).
-
 ## Task card — boundaries
 The coordinator writes it so the executor searches for nothing:
 - `goal` — 1–2 sentences, what must come out;
 - `scope` — files/dirs that change; `dont_touch` — where there is temptation or risk; paths or globs only, exceptions as `!path`;
 - `accept` checks: `--test <filter>` or `--check <name> "<cmd>" "<expect>"` — executable, with thresholds;
 - interface contracts with versions (`--contract <name>@<version>`);
-- how to do it when not obvious — `task note` (files, functions, format, where data is).
+- how to do it when not obvious — `{{cli}} task note <ID> "…"` (files, functions, format, where data is).
 
 `accept` fails on `dont_touch`, warns on files outside `scope`; a passing `accept --dry` on the same code is reused, after the merge too (`--fresh` re-runs).
 
@@ -62,7 +60,7 @@ The coordinator does not read the task's code, diffs or logs. Allowed: `status`,
 ## General rules
 - Refer to decisions by `Q<n>` or date `YYYY-MM-DD`, not by time: after delivery the timestamped journal is not in the branch.
 - Deterministic work — `{{cli}}` commands (`search`, `plan`, `docs`, `log`, `status`, `task`, `sync/merge`); no own grep/scripts over the journal, plans, docs. A command is missing — work around once and log feedback.
-- Correct and finished — the whole feature, UI consistent with the product; parameters justified (domain, measurements, sources), numbers from measurements; assumptions and limits go into the report.
+- Correct and finished — the whole feature, UI consistent with the product; parameters justified, numbers from measurements; assumptions and limits go into the report.
 - Tools: independent calls — in one turn; files — Read (offset/limit), Edit, Write; not `sed -n`/`sed -i`/`cat >`/`python3 -` replacements. Bash runs programs: search — `rg`, files — `fd`, JSON — `jq`, code structure — `ast-grep`; a long code file — `ast-grep outline --view expanded <file>`, then Read the part; Python beyond one line — a script file (`uv run` / `python3 file.py`).
 - Tests — non-interactive, run in parallel. A lock only for a GPU or heavy CPU job the project has (`{{cli}} lock gpu|cpu <name> -- <cmd>`), never around a test suite or card check.
 - Long runs (> 1–2 min) — `run_in_background` or `{{cli}} job start <name> <timeout> <cmd>` → `{{cli}} job wait <name>`. No `pgrep -f`/`pkill -f`; other processes — only by PID after `readlink /proc/PID/cwd`.
