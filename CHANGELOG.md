@@ -1,5 +1,8 @@
 # Changelog
 
+## 105
+- `inbox <ID>` shows a review of the task with the command that prints its remarks: an executor sent back for rework saw `nothing new` and searched the journal files.
+
 ## 104
 - Scope and dont_touch: a folder glob with a trailing slash (`db/*_grid/`) covers the files inside; it matched nothing — a false `outside scope` warning, and in `dont_touch` no protection at all.
 
