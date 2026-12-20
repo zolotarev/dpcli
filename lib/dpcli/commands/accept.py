@@ -156,8 +156,11 @@ def run_check(c, cwd, logdir, idx, tid):
     if len(safe.encode()) > 120:  # NAME_MAX is 255 bytes; a filter with several paths overflows it
         safe = safe.encode()[:100].decode(errors="ignore") + "-" + hashlib.sha1(name.encode()).hexdigest()[:10]
     log = logdir / f"{safe}.log"  # by name: --only or a re-created check must not leave stale logs under other numbers
+    waiting = (logdir / f"{safe}.waiting").resolve()
+    env["DPCLI_WAITING"] = str(waiting)
     t0 = time.time()
-    code, out = run_bash(cmd, c.get("timeout", 900), cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
+    code, out = run_bash(cmd, c.get("timeout", 900), paused=waiting, cwd=wd, env=env, stdin=subprocess.DEVNULL)  # `prettier --check` reads stdin
+    waiting.unlink(missing_ok=True)
     dur = time.time() - t0
     log.write_text(f"$ cd {wd}\n$ {cmd}\n[exit {code}, {dur:.0f} s]\n\n{out}")
     ok, val = judge(exp, code, out) if code != 124 else (False, "exit 124")

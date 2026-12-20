@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 CLI = ".dpcli/dpcli"  # how to invoke the tool from the copy root (in agent hints)
@@ -37,10 +38,11 @@ def subgroup(sp, name, help):
     return p._dpcli_sub
 
 
-def run_bash(cmd, timeout, keep_bg=False, **kw):
+def run_bash(cmd, timeout, keep_bg=False, paused=None, **kw):
     """bash -c cmd in its own process group -> (code, stdout and stderr in the order written). Waits for bash, not for the
     pipe: a background process holding it kept the call waiting. What bash leaves running gets 2 s to finish, then is
-    killed (a check's server must not outlive it), unless keep_bg. Timeout: all killed, code 124."""
+    killed (a check's server must not outlive it), unless keep_bg. Timeout: all killed, code 124; while the file
+    `paused` is being touched the timeout does not run."""
     def kill(sig):
         with contextlib.suppress(OSError, AttributeError):  # AttributeError: no process groups on Windows
             os.killpg(pr.pid, sig)
@@ -55,7 +57,14 @@ def run_bash(cmd, timeout, keep_bg=False, **kw):
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()
     try:
-        code = pr.wait(timeout)
+        left, code = timeout, None
+        while code is None:
+            try:
+                code = pr.wait(min(left, 1))
+            except subprocess.TimeoutExpired:
+                left -= 0 if paused and paused.exists() and time.time() - paused.stat().st_mtime < 5 else 1
+                if left <= 0:
+                    raise
         reader.join(2)
         if not keep_bg:
             kill(signal.SIGKILL)

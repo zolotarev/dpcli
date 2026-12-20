@@ -292,7 +292,7 @@ An acceptance check is `{name, cmd, expect, cwd?, timeout?}` or `{name, tests: "
 - `tests` — check with the project's tests;
 - an object: `{"exit":0, "re":"…", "num":"…", "min":…, "max":…}` — all conditions at once.
 
-Commands run via `bash -c` in the task's copy (if there is one; `--here` — in the current one); default timeout 900 s; `$DPCLI_TASK` is in the environment.
+Commands run via `bash -c` in the task's copy (if there is one; `--here` — in the current one); default timeout 900 s (waiting for a `dpcli lock` slot does not count); `$DPCLI_TASK` is in the environment.
 
 ### Events, decisions, questions
 
