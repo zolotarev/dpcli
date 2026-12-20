@@ -124,7 +124,7 @@ Typed by the user in Claude Code; arguments go to the dpcli command as is. Agent
 
 ## Updating automatically
 
-`init` adds a Claude Code `SessionStart` hook: `.dpcli/dpcli update --auto` — at most once an hour, silent when nothing happened.
+`init` adds a Claude Code `SessionStart` hook: `.dpcli/dpcli update --auto` — at most once an hour, silent when nothing happened. With `protect_main` it commits on no branch: the bump stays in the working tree.
 
 `update` works in the main copy only. It fetches the hub, moves the `.dpcli` submodule to the latest release tag `vN` (never to a branch), runs `init` (the project layer `.dpcli-local/` is applied again) and commits `.dpcli`, `.claude/` and `CLAUDE.md` with the message `dpcli vN`, printing the CHANGELOG lines of the new releases. It skips, with one line of explanation, when `.dpcli` has uncommitted changes, is on an `improve/*` branch, has local commits on `main`, or the network is down.
 

@@ -107,6 +107,21 @@ class Update(unittest.TestCase):
         self.assertEqual(git("rev-parse", "HEAD", cwd=self.p.root), before)  # no commit on main
         self.assertIn(".dpcli", git("status", "--porcelain", cwd=self.p.root))
 
+    def test_protect_main_auto_update_commits_on_no_branch(self):
+        # the main copy may sit on any shared branch: an unasked commit landed there in the middle of other work
+        cfg = self.p.root / "dpcli.json"
+        cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "protect_main": True}))
+        self.p.commit_all("protect main")
+        git("switch", "-q", "-c", "develop", cwd=self.p.root)
+        before = git("rev-parse", "HEAD", cwd=self.p.root)
+        self.release(self.v0 + 1)
+        self.p.ok("update", "--auto", env=self.env)
+        self.assertEqual(self.head_version(), self.v0 + 1)
+        self.assertEqual(git("rev-parse", "HEAD", cwd=self.p.root), before)
+        self.release(self.v0 + 2, "SECOND")
+        self.p.ok("update", env=self.env)  # asked for: the first one's re-rendered files are the user's to commit
+        self.assertEqual(git("rev-parse", "HEAD", cwd=self.p.root), before)
+
     def test_dpcli_sits_on_main_and_stale_remote_branches_go(self):
         d = self.p.root / ".dpcli"
         self.p.ok("update", env=self.env)  # up to date, detached on its tag → branch main
