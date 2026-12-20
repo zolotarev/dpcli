@@ -1,1 +1,0 @@
-- `update --auto` with `protect_main` never commits: it guarded only `main_branch`, so a bump landed unasked on whatever shared branch the main copy was on. `update` by hand commits off main as before.

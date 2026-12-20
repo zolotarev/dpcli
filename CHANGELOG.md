@@ -1,5 +1,8 @@
 # Changelog
 
+## 106
+- `update --auto` with `protect_main` never commits: it guarded only `main_branch`, so a bump landed unasked on whatever shared branch the main copy was on. `update` by hand commits off main as before.
+
 ## 105
 - `inbox <ID>` shows a review of the task with the command that prints its remarks: an executor sent back for rework saw `nothing new` and searched the journal files.
 
