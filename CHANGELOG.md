@@ -1,5 +1,8 @@
 # Changelog
 
+## 107
+- `accept`: the time a check waits for a `dpcli lock` slot does not count into its timeout. A check of seconds failed by timeout behind someone else's long run, and the rerun queued again.
+
 ## 106
 - `update --auto` with `protect_main` never commits: it guarded only `main_branch`, so a bump landed unasked on whatever shared branch the main copy was on. `update` by hand commits off main as before.
 
